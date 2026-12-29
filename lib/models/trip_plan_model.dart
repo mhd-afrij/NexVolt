@@ -1,5 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-
 /// Represents a saved or historical trip plan for an EV user.
 class TripPlanModel {
   final String tripId;
@@ -105,7 +103,14 @@ class TripPlanModel {
     );
   }
 
-  /// Deserialises a Firestore document snapshot into [TripPlanModel].
+  static DateTime? _parseDateTime(dynamic raw) {
+    if (raw is DateTime) return raw;
+    if (raw is int) return DateTime.fromMillisecondsSinceEpoch(raw);
+    if (raw is String) return DateTime.tryParse(raw);
+    return null;
+  }
+
+  /// Deserialises a map into [TripPlanModel].
   factory TripPlanModel.fromMap(Map<String, dynamic> map) {
     return TripPlanModel(
       tripId: map['tripId'] as String? ?? '',
@@ -132,13 +137,13 @@ class TripPlanModel {
       recommendedStationName: map['recommendedStationName'] as String?,
       selectedChargerType: map['selectedChargerType'] as String?,
       status: map['status'] as String? ?? 'saved',
-      createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      tripDate: (map['tripDate'] as Timestamp?)?.toDate(),
-      completedAt: (map['completedAt'] as Timestamp?)?.toDate(),
+      createdAt: _parseDateTime(map['createdAt']) ?? DateTime.now(),
+      tripDate: _parseDateTime(map['tripDate']),
+      completedAt: _parseDateTime(map['completedAt']),
     );
   }
 
-  /// Serialises this model to a Firestore-compatible map.
+  /// Serialises this model to a map.
   Map<String, dynamic> toMap() {
     return {
       'tripId': tripId,
@@ -160,14 +165,14 @@ class TripPlanModel {
       'recommendedStationName': recommendedStationName,
       'selectedChargerType': selectedChargerType,
       'status': status,
-      'createdAt': Timestamp.fromDate(createdAt),
-      'tripDate': tripDate != null ? Timestamp.fromDate(tripDate!) : null,
-      'completedAt':
-          completedAt != null ? Timestamp.fromDate(completedAt!) : null,
+      'createdAt': createdAt.toIso8601String(),
+      'tripDate': tripDate?.toIso8601String(),
+      'completedAt': completedAt?.toIso8601String(),
     };
   }
 
   @override
-  String toString() => 'TripPlanModel(tripId: $tripId, status: $status, '
+  String toString() =>
+      'TripPlanModel(tripId: $tripId, status: $status, '
       'from: $startLocationName, to: $destinationName)';
 }

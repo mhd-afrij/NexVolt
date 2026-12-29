@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/services/firestore_service.dart';
-import '../../routes/app_routes.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/services/firebase_auth_service.dart';
+import '../../core/services/local_auth_service.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../core/theme/text_styles.dart';
+import '../../widgets/glass_components.dart';
 
 class VehicleDetailsAddScreen extends StatefulWidget {
   final String userId;
@@ -153,14 +155,14 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen>
   }
 
   Future<void> saveVehicle() async {
-    final activeUserId = FirebaseAuthService.currentUserId ?? widget.userId;
+    final activeUserId = LocalAuthService.currentUserId ?? widget.userId;
     final modelName = selectedVehicle ?? 'Unknown Vehicle';
     final plate = vehicleType?.trim().isNotEmpty == true ? vehicleType! : '-';
     final voltageMatch = RegExp(r'\d+').firstMatch(batteryVoltage ?? '');
     final batteryPercent = int.tryParse(voltageMatch?.group(0) ?? '') ?? 0;
 
     try {
-      final repository = AppRepository(useRemoteDb: true);
+      final repository = AppRepository(useRemoteDb: false);
       await repository.addVehicle(
         userId: activeUserId,
         model: modelName,
@@ -173,10 +175,11 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen>
         batteryVoltage: batteryVoltage,
         connectorType: connectorType,
       );
+      LocalAuthService.markHasVehicle(true);
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to save vehicle to Firestore.')),
+        const SnackBar(content: Text('Failed to save vehicle.')),
       );
       return;
     }
@@ -187,7 +190,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen>
       const SnackBar(content: Text("Vehicle saved successfully!")),
     );
 
-    context.go(AppRoutes.home);
+    context.go('/home');
   }
 
   // 🔥 Animated Button
@@ -314,54 +317,50 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        width: double.infinity,
-        decoration: const BoxDecoration(gradient: AppColors.secondaryGradient),
-        child: Column(
-          children: [
-            const SizedBox(height: 60),
-
-            const Text(
-              "Vehicle Details",
-              style: TextStyle(
-                color: AppColors.onSurface,
-                fontSize: 30,
-                fontWeight: FontWeight.bold,
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                'Vehicle Details',
+                style: AppTextStyles.display(color: AppColors.white),
               ),
-            ),
-
-            const SizedBox(height: 40),
-
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.all(25),
-                decoration: const BoxDecoration(
-                  color: AppColors.surfaceContainerLow,
-                  borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(36),
-                    topRight: Radius.circular(36),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Configure your EV model and charging connector.',
+                style: AppTextStyles.body(
+                  color: AppColors.secondaryText,
+                  size: 14,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xl),
+              Expanded(
+                child: GlassCard(
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: PageView(
+                          controller: _pageController,
+                          physics: const NeverScrollableScrollPhysics(),
+                          children: [step1(), step2()],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      PrimaryGlowButton(
+                        label: _currentStep < 1 ? 'Next' : 'Save Vehicle',
+                        onPressed: nextStep,
+                      ),
+                    ],
                   ),
                 ),
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: PageView(
-                        controller: _pageController,
-                        physics: const NeverScrollableScrollPhysics(),
-                        children: [step1(), step2()],
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-
-                    SizedBox(
-                      width: double.infinity,
-                      child: animatedButton(nextStep),
-                    ),
-                  ],
-                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

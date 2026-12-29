@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../core/config/app_config.dart';
@@ -8,19 +9,41 @@ import '../../models/weather_snapshot.dart';
 class WeatherService {
   const WeatherService._();
 
+  static const Duration _cacheTtl = Duration(minutes: 5);
+  static final Map<String, WeatherSnapshot> _cache = {};
+
+  @visibleForTesting
+  static void clearCache() => _cache.clear();
+
   static Future<WeatherSnapshot?> fetchWeather({
     required double latitude,
     required double longitude,
+    bool forceRefresh = false,
   }) async {
+    final cacheKey =
+        '${latitude.toStringAsFixed(2)},${longitude.toStringAsFixed(2)}';
+    if (!forceRefresh) {
+      final cached = _cache[cacheKey];
+      if (cached != null &&
+          DateTime.now().difference(cached.fetchedAt) < _cacheTtl) {
+        return cached;
+      }
+    }
+
     final keyed = await _fetchFromOpenWeather(
       latitude: latitude,
       longitude: longitude,
     );
-    if (keyed != null) {
-      return keyed;
+    final result =
+        keyed ??
+        await _fetchFromOpenMeteo(latitude: latitude, longitude: longitude);
+    if (result != null) {
+      if (_cache.length >= 16) {
+        _cache.remove(_cache.keys.first);
+      }
+      _cache[cacheKey] = result;
     }
-
-    return _fetchFromOpenMeteo(latitude: latitude, longitude: longitude);
+    return result;
   }
 
   static Future<WeatherSnapshot?> _fetchFromOpenWeather({

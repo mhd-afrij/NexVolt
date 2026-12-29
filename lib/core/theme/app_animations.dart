@@ -20,7 +20,7 @@ class AppAnimations {
   ///     isLoading: _isLoading,
   ///   )
 
-import 'constants/app_colors.dart';
+import '../constants/app_colors.dart';
 
 class AppAnimations {
   AppAnimations._();  

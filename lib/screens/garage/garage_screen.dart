@@ -1,34 +1,99 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/services/firestore_service.dart';
+import '../../core/theme/app_tokens.dart';
 import '../../models/vehicle_model.dart';
+import '../../widgets/nexvolt_ui.dart';
 
 class GarageScreen extends StatelessWidget {
   const GarageScreen({super.key, required this.repository});
 
   final AppRepository repository;
 
+  Future<void> _editBattery(BuildContext context, VehicleModel vehicle) async {
+    final controller = TextEditingController(
+      text: vehicle.batteryPercent.toString(),
+    );
+    final result = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Update ${vehicle.model}'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Battery % (0-100)'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final parsed = int.tryParse(controller.text.trim());
+              if (parsed != null) {
+                Navigator.of(dialogContext).pop(parsed.clamp(0, 100));
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    ).whenComplete(controller.dispose);
+
+    if (result != null) {
+      await repository.updateVehicleBattery(
+        plate: vehicle.plate,
+        batteryPercent: result,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.lg,
+        AppSpacing.xl,
+      ),
       children: [
-        Text(
-          'Garage',
-          style: Theme.of(
-            context,
-          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+        Row(
+          children: [
+            Expanded(
+              child: Text('Garage', style: theme.textTheme.headlineSmall),
+            ),
+            FilledButton.icon(
+              onPressed: () => context.push('/vehicles/add'),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Add Vehicle'),
+            ),
+          ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.md),
         StreamBuilder<List<VehicleModel>>(
           stream: repository.watchVehicles(),
           builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting &&
+                !snapshot.hasData) {
+              return const Padding(
+                padding: EdgeInsets.all(AppSpacing.xl),
+                child: Center(child: CircularProgressIndicator()),
+              );
+            }
+
             final vehicles = snapshot.data ?? const <VehicleModel>[];
             if (vehicles.isEmpty) {
-              return const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(14),
-                  child: Text('No vehicles found.'),
+              return AppCard(
+                child: EmptyStateView(
+                  icon: Icons.electric_car_outlined,
+                  title: 'No vehicles found',
+                  subtitle: 'Add your EV to track battery and connector type.',
+                  actionLabel: 'Add Vehicle',
+                  onAction: () => context.push('/vehicles/add'),
                 ),
               );
             }
@@ -37,26 +102,73 @@ class GarageScreen extends StatelessWidget {
               children: vehicles
                   .map(
                     (v) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Card(
-                        child: ListTile(
-                          leading: const Icon(Icons.electric_car),
-                          title: Text(v.model),
-                          subtitle: Text(
-                            [
-                              v.plate,
-                              if (v.batteryVoltage.isNotEmpty)
-                                'Voltage: ${v.batteryVoltage}',
-                              if (v.connectorType.isNotEmpty)
-                                'Connector: ${v.connectorType}',
-                            ].join('\n'),
-                          ),
-                          trailing: Text('${v.batteryPercent}%'),
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: AppCard(
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(AppSpacing.md),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.primaryContainer
+                                    .withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.md,
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.electric_car_rounded,
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    v.model,
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    [
+                                      v.plate,
+                                      if (v.batteryVoltage.isNotEmpty)
+                                        'Voltage: ${v.batteryVoltage}',
+                                      if (v.connectorType.isNotEmpty)
+                                        'Connector: ${v.connectorType}',
+                                    ].join(' · '),
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            StatusBadge(
+                              label: '${v.batteryPercent}%',
+                              color: v.batteryPercent < 20
+                                  ? NexvoltColors.error
+                                  : v.batteryPercent <= 50
+                                  ? NexvoltColors.warning
+                                  : NexvoltColors.success,
+                            ),
+                            IconButton(
+                              tooltip: 'Edit battery',
+                              onPressed: () => _editBattery(context, v),
+                              icon: const Icon(Icons.edit_outlined, size: 20),
+                            ),
+                            IconButton(
+                              tooltip: 'Delete vehicle',
+                              onPressed: () =>
+                                  repository.deleteVehicle(plate: v.plate),
+                              icon: const Icon(Icons.delete_outline, size: 20),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   )
-                  .toList(),
+                  .toList(growable: false),
             );
           },
         ),

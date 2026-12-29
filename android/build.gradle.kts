@@ -13,7 +13,11 @@ rootProject.layout.buildDirectory.value(newBuildDir)
 
 subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
-    project.layout.buildDirectory.value(newSubprojectBuildDir)
+    val subprojectRoot = project.projectDir.toPath().root
+    val buildRoot = newSubprojectBuildDir.asFile.toPath().root
+    if (subprojectRoot == buildRoot) {
+        project.layout.buildDirectory.value(newSubprojectBuildDir)
+    }
 }
 subprojects {
     project.evaluationDependsOn(":app")

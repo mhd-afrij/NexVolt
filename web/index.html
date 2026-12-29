@@ -32,16 +32,6 @@
   <title>Nexvolt</title>
   <link rel="manifest" href="manifest.json">
   <script>
-    // Suppress Firebase reCAPTCHA warning
-    const originalError = console.error;
-    console.error = function(...args) {
-      if (args[0] && typeof args[0] === 'string' && args[0].includes('reCAPTCHA')) {
-        return;
-      }
-      originalError.apply(console, args);
-    };
-  </script>
-  <script>
     // Deep linking support for Flutter web
     (function() {
       // Handle browser back/forward navigation
@@ -63,6 +53,7 @@
 
     // Inject at deploy time, for example via CI template replacement.
     window.MAPS_API_KEY = '';
+
 
     (function loadGoogleMapsIfConfigured() {
       if (!window.MAPS_API_KEY) {

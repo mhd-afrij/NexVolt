@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-
-import '../../routes/app_routes.dart';
+import 'package:go_router/go_router.dart';
 
 class QrScannerScreen extends StatelessWidget {
   const QrScannerScreen({super.key});
@@ -29,8 +28,7 @@ class QrScannerScreen extends StatelessWidget {
             const Text('Align the station QR code inside the frame.'),
             const SizedBox(height: 12),
             FilledButton(
-              onPressed: () =>
-                  Navigator.pushNamed(context, AppRoutes.chargingProgress),
+              onPressed: () => context.push('/charging'),
               child: const Text('Simulate QR Scan'),
             ),
           ],

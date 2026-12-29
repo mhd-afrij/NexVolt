@@ -7,18 +7,6 @@ import '../../core/services/location_service.dart';
 import '../../core/services/weather_service.dart';
 import '../../models/weather_snapshot.dart';
 
-class WeatherApi {
-  static Future<WeatherSnapshot?> fetchWeather({
-    required double latitude,
-    required double longitude,
-  }) {
-    return WeatherService.fetchWeather(
-      latitude: latitude,
-      longitude: longitude,
-    );
-  }
-}
-
 class WeatherScreen extends StatefulWidget {
   const WeatherScreen({
     super.key,
@@ -36,6 +24,17 @@ class WeatherScreen extends StatefulWidget {
 }
 
 class _WeatherScreenState extends State<WeatherScreen> {
+  IconData getWeatherIcon(String summary) {
+    final s = summary.toLowerCase();
+    if (s.contains('cloud')) return Icons.cloud;
+    if (s.contains('rain')) return Icons.umbrella;
+    if (s.contains('clear')) return Icons.wb_sunny;
+    if (s.contains('snow')) return Icons.ac_unit;
+    if (s.contains('thunder')) return Icons.flash_on;
+    if (s.contains('fog')) return Icons.blur_on;
+    return Icons.wb_cloudy;
+  }
+
   late final TextEditingController _latController;
   late final TextEditingController _lonController;
   late final TextEditingController _addressController;
@@ -184,21 +183,39 @@ class _WeatherScreenState extends State<WeatherScreen> {
               padding: const EdgeInsets.all(14),
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Text(
-                          _weather == null
-                              ? 'Unavailable'
-                              : '${_weather!.temperature.toStringAsFixed(1)} F',
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(_weather?.summary ?? 'No weather data available'),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Last update: ${_weather?.fetchedAt.toLocal().toString().substring(0, 19) ?? '-'}',
+                        if (_weather != null)
+                          Icon(
+                            getWeatherIcon(_weather!.summary),
+                            color: Colors.greenAccent,
+                            size: 36,
+                          ),
+                        const SizedBox(width: 10),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Show only the city name (first part before comma)
+                            Text(
+                              _label.split(',').first.trim(),
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            Text(
+                              _weather == null
+                                  ? 'Unavailable'
+                                  : '${((_weather!.temperature - 32) * 5 / 9).toStringAsFixed(1)} °C',
+                              style: Theme.of(context).textTheme.headlineSmall
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            Text(
+                              _weather?.summary ?? 'No weather data available',
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Last update: ${_weather?.fetchedAt.toLocal().toString().substring(0, 19) ?? '-'}',
+                            ),
+                          ],
                         ),
                       ],
                     ),

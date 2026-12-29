@@ -1,13 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../auth/auth_check_screen.dart';
-import '../auth/welcome_screen.dart';
-import '../auth/language_screen.dart';
-import '../auth/login_page.dart';
-import '../auth/register_page.dart';
-import '../auth/verification_screen.dart';
-import '../screens/splash/splash_screen.dart';
+import '../screens/auth/auth_check_screen.dart';
+import '../screens/auth/welcome_screen.dart';
+import '../screens/auth/language_screen.dart';
+import '../screens/auth/login_page.dart';
+import '../screens/auth/register_page.dart';
+import '../screens/auth/verification_screen.dart';
 import '../screens/booking/booking_history_screen.dart';
 import '../screens/booking/booking_screen.dart';
 import '../screens/booking/booking_success_screen.dart';
@@ -15,41 +16,63 @@ import '../screens/booking/payment_screen.dart';
 import '../screens/charging/charging_complete_screen.dart';
 import '../screens/charging/charging_progress_screen.dart';
 import '../screens/charging/qr_scanner_screen.dart';
+import '../screens/garage/garage_screen.dart';
 import '../screens/home/home_screen.dart';
+import '../screens/home/weather_screen.dart';
 import '../screens/planner/plan_trip_screen.dart';
 import '../screens/planner/trip_history_screen.dart';
 import '../screens/planner/trip_planner_screen.dart';
+import '../screens/profile/favorites_screen.dart';
+import '../screens/profile/profile_screen.dart';
+import '../screens/station/map_screen.dart';
 import '../screens/station/reserve_slot_screen.dart';
 import '../screens/station/station_details_screen.dart';
 import '../screens/station/station_list_screen.dart';
+import '../screens/splash/splash_screen.dart';
+import '../core/config/app_config.dart';
 import '../core/services/firestore_service.dart';
-
-class StationListArgs {
-  const StationListArgs({this.mainTabIndex = 0});
-  final int mainTabIndex;
-}
-
-class StationDetailsArgs {
-  const StationDetailsArgs({this.mainTabIndex = 0});
-  final int mainTabIndex;
-}
 
 class AppRouter {
   AppRouter._();
 
+  static const Set<String> _publicRoutes = <String>{
+    '/',
+    '/welcome',
+    '/auth-check',
+    '/language',
+    '/login',
+    '/signup',
+    '/otp',
+  };
+
   static final GlobalKey<NavigatorState> _rootNavigatorKey =
       GlobalKey<NavigatorState>(debugLabel: 'root');
+
+  static final GlobalKey<NavigatorState> _shellNavigatorKey =
+      GlobalKey<NavigatorState>(debugLabel: 'shell');
 
   static GoRouter createRouter({
     required AppRepository repository,
     String? startupWarning,
     bool enableMaps = true,
+    bool Function()? isSignedInOverride,
   }) {
+    final authChecker = isSignedInOverride;
+
     return GoRouter(
       navigatorKey: _rootNavigatorKey,
       initialLocation: '/',
-      debugLogDiagnostics: true,
+      debugLogDiagnostics: kDebugMode,
+      redirect: (context, state) {
+        if (authChecker == null) return null;
+        final location = state.matchedLocation;
+        if (!authChecker() && !_publicRoutes.contains(location)) {
+          return '/login';
+        }
+        return null;
+      },
       routes: [
+        // Auth & Onboarding routes
         GoRoute(
           path: '/',
           name: 'splash',
@@ -85,30 +108,79 @@ class AppRouter {
           name: 'otp',
           builder: (context, state) => const VerificationScreen(),
         ),
-        GoRoute(
-          path: '/home',
-          name: 'home',
-          builder: (context, state) => HomeScreen(
-            repository: repository,
-            startupWarning: startupWarning,
-            enableMaps: enableMaps,
-          ),
-        ),
-        GoRoute(
-          path: '/stations',
-          name: 'stationList',
-          builder: (context, state) {
-            final tabIndex =
-                int.tryParse(state.uri.queryParameters['tab'] ?? '0') ?? 0;
-            return StationListScreen(
+
+        // Main app shell with bottom navigation
+        ShellRoute(
+          navigatorKey: _shellNavigatorKey,
+          builder: (context, state, child) {
+            return HomeScreen(
               repository: repository,
-              mainTabIndex: tabIndex,
+              startupWarning: startupWarning,
+              enableMaps: enableMaps,
+              child: child,
             );
           },
+          routes: [
+            // Tab: Dashboard (index 0) - path must be exact match for home
+            GoRoute(
+              path: '/home',
+              name: 'dashboard',
+              pageBuilder: (context, state) =>
+                  const NoTransitionPage(child: _DashboardTab()),
+            ),
+            // Tab: Stations (index 1)
+            GoRoute(
+              path: '/stations',
+              name: 'stationList',
+              pageBuilder: (context, state) {
+                final tabIndex =
+                    int.tryParse(state.uri.queryParameters['tab'] ?? '1') ?? 1;
+                return NoTransitionPage(
+                  child: StationListScreen(
+                    repository: repository,
+                    mainTabIndex: tabIndex,
+                    embedded: true,
+                  ),
+                );
+              },
+            ),
+            // Tab: Planner (index 2)
+            GoRoute(
+              path: '/planner',
+              name: 'planner',
+              pageBuilder: (context, state) => NoTransitionPage(
+                child: TripPlannerScreen(repository: repository),
+              ),
+            ),
+            // Tab: Garage (index 3)
+            GoRoute(
+              path: '/garage',
+              name: 'garage',
+              pageBuilder: (context, state) =>
+                  NoTransitionPage(child: GarageScreen(repository: repository)),
+            ),
+            // Tab: Account (index 4)
+            GoRoute(
+              path: '/account',
+              name: 'account',
+              pageBuilder: (context, state) => NoTransitionPage(
+                child: ProfileScreen(repository: repository),
+              ),
+            ),
+          ],
+        ),
+
+        // Booking route
+        GoRoute(
+          path: '/booking',
+          name: 'booking',
+          parentNavigatorKey: _rootNavigatorKey,
+          builder: (context, state) => BookingScreen(repository: repository),
         ),
         GoRoute(
           path: '/stations/:id',
           name: 'stationDetails',
+          parentNavigatorKey: _rootNavigatorKey,
           builder: (context, state) {
             final tabIndex =
                 int.tryParse(state.uri.queryParameters['tab'] ?? '0') ?? 0;
@@ -122,56 +194,111 @@ class AppRouter {
         GoRoute(
           path: '/reserve-slot',
           name: 'reserveSlot',
-          builder: (context, state) => const ReserveSlotScreen(),
+          parentNavigatorKey: _rootNavigatorKey,
+          builder: (context, state) =>
+              ReserveSlotScreen(repository: repository),
         ),
+
+        // Map Explorer (full-screen)
         GoRoute(
-          path: '/booking',
-          name: 'booking',
-          builder: (context, state) => const BookingScreen(),
+          path: '/map-explorer',
+          name: 'mapExplorer',
+          parentNavigatorKey: _rootNavigatorKey,
+          builder: (context, state) {
+            final args = state.extra as Map<String, dynamic>?;
+            final initialLocation = args?['initialLocation'] as LatLng?;
+            final enableMaps = args?['enableMaps'] as bool? ?? true;
+            return MapScreen(
+              repository: repository,
+              initialLocation:
+                  initialLocation ??
+                  const LatLng(
+                    AppConfig.fallbackLatitude,
+                    AppConfig.fallbackLongitude,
+                  ),
+              enableMaps: enableMaps,
+            );
+          },
         ),
+
+        // Weather (full-screen)
         GoRoute(
-          path: '/bookings',
+          path: '/weather',
+          name: 'weather',
+          parentNavigatorKey: _rootNavigatorKey,
+          builder: (context, state) {
+            final args = state.extra as Map<String, dynamic>?;
+            return WeatherScreen(
+              repository: repository,
+              initialLatitude:
+                  args?['latitude'] as double? ?? AppConfig.fallbackLatitude,
+              initialLongitude:
+                  args?['longitude'] as double? ?? AppConfig.fallbackLongitude,
+            );
+          },
+        ),
+
+        // Favorites (full-screen)
+        GoRoute(
+          path: '/favorites',
+          name: 'favorites',
+          parentNavigatorKey: _rootNavigatorKey,
+          builder: (context, state) => FavoritesScreen(repository: repository),
+        ),
+
+        // Booking & Payment routes
+        GoRoute(
+          path: '/booking-history',
           name: 'bookingHistory',
-          builder: (context, state) => const BookingHistoryScreen(),
+          parentNavigatorKey: _rootNavigatorKey,
+          builder: (context, state) =>
+              BookingHistoryScreen(repository: repository),
         ),
         GoRoute(
           path: '/payment',
           name: 'payment',
+          parentNavigatorKey: _rootNavigatorKey,
           builder: (context, state) => const PaymentScreen(),
         ),
         GoRoute(
           path: '/booking-success',
           name: 'bookingSuccess',
+          parentNavigatorKey: _rootNavigatorKey,
           builder: (context, state) => const BookingSuccessScreen(),
         ),
-        GoRoute(
-          path: '/planner',
-          name: 'planner',
-          builder: (context, state) => const TripPlannerScreen(),
-        ),
+
+        // Trip Planner routes
         GoRoute(
           path: '/plan-trip',
           name: 'planTrip',
-          builder: (context, state) => const PlanTripScreen(),
+          parentNavigatorKey: _rootNavigatorKey,
+          builder: (context, state) => PlanTripScreen(repository: repository),
         ),
         GoRoute(
           path: '/trip-history',
           name: 'tripHistory',
-          builder: (context, state) => const TripHistoryScreen(),
+          parentNavigatorKey: _rootNavigatorKey,
+          builder: (context, state) =>
+              TripHistoryScreen(repository: repository),
         ),
+
+        // Charging routes
         GoRoute(
           path: '/scan',
           name: 'qrScanner',
+          parentNavigatorKey: _rootNavigatorKey,
           builder: (context, state) => const QrScannerScreen(),
         ),
         GoRoute(
           path: '/charging',
           name: 'chargingProgress',
+          parentNavigatorKey: _rootNavigatorKey,
           builder: (context, state) => const ChargingProgressScreen(),
         ),
         GoRoute(
           path: '/charging-complete',
           name: 'chargingComplete',
+          parentNavigatorKey: _rootNavigatorKey,
           builder: (context, state) => const ChargingCompleteScreen(),
         ),
       ],
@@ -196,5 +323,17 @@ class AppRouter {
         ),
       ),
     );
+  }
+}
+
+// Placeholder widget for the dashboard tab within the shell
+class _DashboardTab extends StatelessWidget {
+  const _DashboardTab();
+
+  @override
+  Widget build(BuildContext context) {
+    // The actual dashboard content is built by HomeScreen's IndexedStack
+    // This is just a placeholder to satisfy GoRouter's route structure
+    return const SizedBox.shrink();
   }
 }
