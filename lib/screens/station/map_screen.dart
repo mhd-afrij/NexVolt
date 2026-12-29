@@ -3,13 +3,14 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/services/firestore_service.dart';
 import '../../core/services/location_service.dart';
 import '../../models/station_model.dart';
-import '../../routes/app_routes.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({
@@ -45,15 +46,22 @@ class _MapScreenState extends State<MapScreen> {
   bool _isSearching = false;
   List<StationModel> _stations = const [];
   Set<Marker> _stationMarkers = <Marker>{};
+  StationModel? _selectedStation;
+  bool _isNavigating = false;
+  bool _isLoadingRoute = false;
+  bool _isRouteRequestActive = false;
+  String? _routeError;
+  Set<Polyline> _navigationPolylines = <Polyline>{};
+  RouteInfo? _routeInfo;
 
   static const String _darkMapStyle = '''
 [
-  {"elementType":"geometry","stylers":[{"color":"#0b1220"}]},
-  {"elementType":"labels.text.stroke","stylers":[{"color":"#0b1220"}]},
-  {"elementType":"labels.text.fill","stylers":[{"color":"#94a3b8"}]},
-  {"featureType":"road","elementType":"geometry","stylers":[{"color":"#1f2937"}]},
-  {"featureType":"road","elementType":"geometry.stroke","stylers":[{"color":"#111827"}]},
-  {"featureType":"water","elementType":"geometry","stylers":[{"color":"#0b2a3f"}]},
+  {"elementType":"geometry","stylers":[{"color":"#050706"}]},
+  {"elementType":"labels.text.stroke","stylers":[{"color":"#050706"}]},
+  {"elementType":"labels.text.fill","stylers":[{"color":"#A3AEA7"}]},
+  {"featureType":"road","elementType":"geometry","stylers":[{"color":"#101713"}]},
+  {"featureType":"road","elementType":"geometry.stroke","stylers":[{"color":"#1B2921"}]},
+  {"featureType":"water","elementType":"geometry","stylers":[{"color":"#081410"}]},
   {"featureType":"poi","stylers":[{"visibility":"off"}]},
   {"featureType":"transit","stylers":[{"visibility":"off"}]}
 ]
@@ -97,7 +105,37 @@ class _MapScreenState extends State<MapScreen> {
 
     setState(() => _isSearching = true);
 
+    // First, try to find a matching station by name or address
+    final lowerQuery = query.toLowerCase();
+    StationModel? matchingStation;
+    for (final station in _stations) {
+      if (station.name.toLowerCase().contains(lowerQuery) ||
+          station.address.toLowerCase().contains(lowerQuery)) {
+        matchingStation = station;
+        break;
+      }
+    }
+
+    if (matchingStation != null) {
+      if (!mounted) return;
+      setState(() {
+        _selectedStation = matchingStation;
+        _searchController.text = matchingStation!.name;
+        _searchedAddress = null;
+        _searchMarker = null;
+        _isSearching = false;
+      });
+      await _controller?.animateCamera(
+        CameraUpdate.newLatLngZoom(
+          LatLng(matchingStation.latitude, matchingStation.longitude),
+          15,
+        ),
+      );
+      return;
+    }
+
     final geocoded = await LocationService.geocodeAddress(query);
+
     if (!mounted) return;
 
     if (geocoded == null) {
@@ -137,11 +175,13 @@ class _MapScreenState extends State<MapScreen> {
     }
 
     final permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied ||
+    if (!mounted ||
+        permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever) {
       return;
     }
 
+    await _locationSubscription?.cancel();
     _locationSubscription =
         Geolocator.getPositionStream(
           locationSettings: const LocationSettings(
@@ -153,17 +193,18 @@ class _MapScreenState extends State<MapScreen> {
           setState(() {
             _currentPosition = LatLng(position.latitude, position.longitude);
           });
-        });
+        }, onError: (_) {});
   }
 
   void _watchStations() {
+    _stationSubscription?.cancel();
     _stationSubscription = widget.repository.watchStations().listen((stations) {
       _stations = stations;
       final markers = stations.map(_buildStationMarker).toSet();
 
       if (!mounted) return;
       setState(() => _stationMarkers = markers);
-    });
+    }, onError: (_) {});
   }
 
   Marker _buildStationMarker(StationModel station) {
@@ -178,23 +219,32 @@ class _MapScreenState extends State<MapScreen> {
         title: station.name,
         snippet: station.availabilityLabel,
       ),
-      onTap: () => _controller?.animateCamera(
-        CameraUpdate.newLatLngZoom(
-          LatLng(station.latitude, station.longitude),
-          15,
-        ),
-      ),
+      onTap: () {
+        setState(() => _selectedStation = station);
+        _controller?.animateCamera(
+          CameraUpdate.newLatLngZoom(
+            LatLng(station.latitude, station.longitude),
+            15,
+          ),
+        );
+      },
       icon: BitmapDescriptor.defaultMarkerWithHue(markerColor),
       clusterManagerId: _useClusterManagers ? _stationClusterManagerId : null,
     );
   }
 
   StationModel? get _highlightStation {
+    // If user tapped a marker, show that station
+    if (_selectedStation != null) {
+      return _selectedStation;
+    }
+
     if (_stations.isEmpty) {
       return null;
     }
 
     final current = _currentPosition;
+
     if (current == null) {
       return _stations.first;
     }
@@ -226,6 +276,134 @@ class _MapScreenState extends State<MapScreen> {
   Future<void> _centerOnCurrentLocation() async {
     final location = _currentPosition ?? widget.initialLocation;
     await _controller?.animateCamera(CameraUpdate.newLatLngZoom(location, 15));
+  }
+
+  void _navigateToStationDetails(StationModel station) {
+    context.push('/stations/${station.id}?tab=0');
+  }
+
+  void _startNavigation() {
+    final station = _selectedStation;
+    final current = _currentPosition;
+    if (station == null || current == null) return;
+
+    setState(() {
+      _isRouteRequestActive = true;
+      _isLoadingRoute = true;
+      _routeError = null;
+    });
+
+    LocationService.getDirections(
+      startLatitude: current.latitude,
+      startLongitude: current.longitude,
+      endLatitude: station.latitude,
+      endLongitude: station.longitude,
+      apiKey: AppConfig.mapsApiKey,
+    ).then((result) {
+      if (!mounted || !_isRouteRequestActive) return;
+
+      if (result != null) {
+        final polyline = Polyline(
+          polylineId: const PolylineId('navigation-route'),
+          points: result.points,
+          color: AppColors.primary,
+          width: 5,
+          jointType: JointType.round,
+          startCap: Cap.roundCap,
+          endCap: Cap.roundCap,
+        );
+
+        setState(() {
+          _isRouteRequestActive = false;
+          _isNavigating = true;
+          _isLoadingRoute = false;
+          _routeInfo = result.route;
+          _navigationPolylines = {polyline};
+        });
+
+        // Fit camera to show entire route
+        if (result.points.isNotEmpty) {
+          _controller?.animateCamera(
+            CameraUpdate.newLatLngBounds(
+              _boundsFromLatLngList(result.points),
+              50, // padding
+            ),
+          );
+        }
+      } else {
+        setState(() {
+          _isLoadingRoute = false;
+          _routeError = 'Could not fetch route. Using straight-line estimate.';
+        });
+        // Fallback: use straight-line polyline as before
+        _useFallbackRoute(current, station);
+      }
+    });
+  }
+
+  void _useFallbackRoute(LatLng current, StationModel station) {
+    final route = LocationService.calculateRoute(
+      startLatitude: current.latitude,
+      startLongitude: current.longitude,
+      endLatitude: station.latitude,
+      endLongitude: station.longitude,
+    );
+
+    final polyline = Polyline(
+      polylineId: const PolylineId('navigation-route'),
+      points: [current, LatLng(station.latitude, station.longitude)],
+      color: AppColors.primary,
+      width: 4,
+    );
+
+    setState(() {
+      _isRouteRequestActive = false;
+      _isNavigating = true;
+      _isLoadingRoute = false;
+      _routeInfo = route;
+      _navigationPolylines = {polyline};
+    });
+
+    _controller?.animateCamera(
+      CameraUpdate.newLatLngZoom(
+        LatLng(station.latitude, station.longitude),
+        14,
+      ),
+    );
+  }
+
+  /// Helper to calculate bounds from a list of LatLng points
+  static LatLngBounds _boundsFromLatLngList(List<LatLng> list) {
+    double? x0, x1, y0, y1;
+    for (final latLng in list) {
+      if (x0 == null || latLng.latitude < x0) {
+        x0 = latLng.latitude;
+      }
+      if (x1 == null || latLng.latitude > x1) {
+        x1 = latLng.latitude;
+      }
+      if (y0 == null || latLng.longitude < y0) {
+        y0 = latLng.longitude;
+      }
+      if (y1 == null || latLng.longitude > y1) {
+        y1 = latLng.longitude;
+      }
+    }
+    return LatLngBounds(
+      southwest: LatLng(x0!, y0!),
+      northeast: LatLng(x1!, y1!),
+    );
+  }
+
+  void _cancelNavigation() {
+    setState(() {
+      _isRouteRequestActive = false;
+      _isNavigating = false;
+      _isLoadingRoute = false;
+      _routeError = null;
+      _routeInfo = null;
+      _navigationPolylines.clear();
+    });
   }
 
   @override
@@ -365,30 +543,35 @@ class _MapScreenState extends State<MapScreen> {
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(24),
                         child: widget.enableMaps
-                            ? GoogleMap(
-                                initialCameraPosition: CameraPosition(
-                                  target: location,
-                                  zoom: 13.5,
+                            ? RepaintBoundary(
+                                child: GoogleMap(
+                                  initialCameraPosition: CameraPosition(
+                                    target: location,
+                                    zoom: 13.5,
+                                  ),
+                                  myLocationEnabled: true,
+                                  myLocationButtonEnabled: false,
+                                  zoomControlsEnabled: false,
+                                  markers: {
+                                    ..._stationMarkers,
+                                    myMarker,
+                                    ...?(_searchMarker == null
+                                        ? null
+                                        : {_searchMarker!}),
+                                  },
+                                  polylines: _navigationPolylines.isEmpty
+                                      ? <Polyline>{}
+                                      : _navigationPolylines,
+                                  clusterManagers:
+                                      _useClusterManagers &&
+                                          _stationClusterManager != null
+                                      ? {_stationClusterManager!}
+                                      : <ClusterManager>{},
+                                  style: _darkMapStyle,
+                                  onMapCreated: (c) {
+                                    _controller = c;
+                                  },
                                 ),
-                                myLocationEnabled: true,
-                                myLocationButtonEnabled: false,
-                                zoomControlsEnabled: false,
-                                markers: {
-                                  ..._stationMarkers,
-                                  myMarker,
-                                  ...?(_searchMarker == null
-                                      ? null
-                                      : {_searchMarker!}),
-                                },
-                                clusterManagers:
-                                    _useClusterManagers &&
-                                        _stationClusterManager != null
-                                    ? {_stationClusterManager!}
-                                    : <ClusterManager>{},
-                                style: _darkMapStyle,
-                                onMapCreated: (c) {
-                                  _controller = c;
-                                },
                               )
                             : Container(
                                 decoration: const BoxDecoration(
@@ -431,13 +614,10 @@ class _MapScreenState extends State<MapScreen> {
                             heroTag: 'map-qr',
                             icon: Icons.qr_code_scanner,
                             color: AppColors.primary,
-                            shadowColor: AppColors.primary.withValues(
+                            shadowColor: AppColors.accent.withValues(
                               alpha: 0.8,
                             ),
-                            onTap: () => Navigator.pushNamed(
-                              context,
-                              AppRoutes.qrScanner,
-                            ),
+                            onTap: () => context.push('/scan'),
                           ),
                         ],
                       ),
@@ -447,14 +627,10 @@ class _MapScreenState extends State<MapScreen> {
               ),
               const SizedBox(height: 14),
               InkWell(
-                onTap: () => Navigator.pushNamed(
-                  context,
-                  AppRoutes.stationDetails,
-                  arguments: StationDetailsArgs(
-                    station: station,
-                    mainTabIndex: 0,
-                  ),
-                ),
+                onTap: station == null
+                    ? null
+                    : () => _navigateToStationDetails(station),
+
                 borderRadius: BorderRadius.circular(20),
                 child: AnimatedContainer(
                   duration: _anim300,
@@ -500,19 +676,49 @@ class _MapScreenState extends State<MapScreen> {
                                   size: 20,
                                 ),
                                 const SizedBox(width: 8),
-                                Text(
-                                  station.name,
-                                  style: Theme.of(context).textTheme.titleMedium
-                                      ?.copyWith(
-                                        color: AppColors.textPrimary,
-                                        fontWeight: FontWeight.w700,
-                                      ),
+                                Expanded(
+                                  child: Text(
+                                    station.name,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(
+                                          color: AppColors.textPrimary,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
-                                const Spacer(),
-                                const Icon(
-                                  Icons.chevron_right,
-                                  color: AppColors.textSecondary,
-                                ),
+                                if (_isLoadingRoute)
+                                  const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: AppColors.primary,
+                                    ),
+                                  )
+                                else if (_isNavigating)
+                                  IconButton(
+                                    icon: const Icon(
+                                      Icons.close,
+                                      color: AppColors.warning,
+                                      size: 20,
+                                    ),
+                                    onPressed: _cancelNavigation,
+                                    tooltip: 'Cancel navigation',
+                                  )
+                                else
+                                  IconButton(
+                                    icon: const Icon(
+                                      Icons.navigation,
+                                      color: AppColors.primary,
+                                      size: 20,
+                                    ),
+                                    onPressed: _startNavigation,
+                                    tooltip: 'Start navigation',
+                                  ),
                               ],
                             ),
                             const SizedBox(height: 10),
@@ -522,6 +728,16 @@ class _MapScreenState extends State<MapScreen> {
                                 color: AppColors.textSecondary,
                               ),
                             ),
+                            if (_routeError != null && _isNavigating) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                _routeError!,
+                                style: const TextStyle(
+                                  color: AppColors.warning,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 6),
                             Row(
                               children: [
@@ -538,6 +754,40 @@ class _MapScreenState extends State<MapScreen> {
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
+                                if (_routeInfo != null) ...[
+                                  const SizedBox(width: 12),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primary.withValues(
+                                        alpha: 0.2,
+                                      ),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.directions_car,
+                                          size: 14,
+                                          color: AppColors.primary,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          _routeInfo!.durationLabel,
+                                          style: const TextStyle(
+                                            color: AppColors.primary,
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                             if (_searchedAddress != null) ...[

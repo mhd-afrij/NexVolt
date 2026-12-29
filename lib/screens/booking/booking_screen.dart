@@ -1,10 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../routes/app_routes.dart';
+import '../../core/services/firestore_service.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../models/booking_model.dart';
 import '../../widgets/booking_card.dart';
+import '../../widgets/nexvolt_ui.dart';
 
 class BookingScreen extends StatelessWidget {
-  const BookingScreen({super.key});
+  const BookingScreen({super.key, this.repository});
+
+  final AppRepository? repository;
+
+  String _formatDateTime(DateTime dt) {
+    final y = dt.year;
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '$y-$m-$d $hh:$mm';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -21,37 +36,80 @@ class BookingScreen extends StatelessWidget {
           ),
           actions: [
             IconButton(
-              onPressed: () =>
-                  Navigator.pushNamed(context, AppRoutes.stationList),
+              onPressed: () => context.push('/stations'),
               icon: const Icon(Icons.add_circle_outline),
               tooltip: 'Book New Slot',
             ),
           ],
         ),
-        body: TabBarView(
-          children: [
-            ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                const BookingCard(title: 'Tomorrow 09:00 - GreenCharge Hub A'),
-                const BookingCard(title: 'Friday 18:30 - EV Park Central'),
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed: () =>
-                      Navigator.pushNamed(context, AppRoutes.payment),
-                  icon: const Icon(Icons.payment),
-                  label: const Text('Proceed to Payment'),
-                ),
-              ],
-            ),
-            ListView(
-              padding: const EdgeInsets.all(16),
-              children: const [
-                BookingCard(title: 'Completed - Tesla Station - 14.2 kWh'),
-                BookingCard(title: 'Completed - CityCharge One - 11.8 kWh'),
-              ],
-            ),
-          ],
+        body: ResponsiveContentContainer(
+          child: StreamBuilder<List<BookingModel>>(
+            stream:
+                repository?.watchBookings() ??
+                Stream<List<BookingModel>>.value(const []),
+            builder: (context, snapshot) {
+              final all = snapshot.data ?? const <BookingModel>[];
+              final upcoming = all
+                  .where((b) => b.status == 'reserved')
+                  .toList(growable: false);
+              final history = all
+                  .where((b) => b.status != 'reserved')
+                  .toList(growable: false);
+
+              return TabBarView(
+                children: [
+                  upcoming.isEmpty
+                      ? EmptyStateView(
+                          icon: Icons.calendar_today_outlined,
+                          title: 'No upcoming bookings',
+                          subtitle:
+                              'Reserve a charging slot from any station to see it here.',
+                          actionLabel: 'Find Station',
+                          onAction: () => context.push('/stations'),
+                        )
+                      : ListView(
+                          padding: const EdgeInsets.all(AppSpacing.lg),
+                          children: [
+                            ...upcoming.map(
+                              (b) => BookingCard(
+                                title: b.stationName,
+                                subtitle: _formatDateTime(b.scheduledAt),
+                                statusLabel: b.status,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            FilledButton.icon(
+                              onPressed: () => context.push('/payment'),
+                              icon: const Icon(Icons.payment),
+                              label: const Text('Proceed to Payment'),
+                            ),
+                          ],
+                        ),
+                  history.isEmpty
+                      ? const EmptyStateView(
+                          icon: Icons.history_rounded,
+                          title: 'No past bookings',
+                          subtitle:
+                              'Completed or cancelled bookings appear here.',
+                        )
+                      : ListView(
+                          padding: const EdgeInsets.all(AppSpacing.lg),
+                          children: history
+                              .map(
+                                (b) => BookingCard(
+                                  title: b.stationName,
+                                  subtitle: b.energyKwh != null
+                                      ? '${b.energyKwh!.toStringAsFixed(1)} kWh delivered'
+                                      : _formatDateTime(b.scheduledAt),
+                                  statusLabel: b.status,
+                                ),
+                              )
+                              .toList(growable: false),
+                        ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

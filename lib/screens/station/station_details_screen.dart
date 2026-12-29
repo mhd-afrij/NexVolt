@@ -1,12 +1,11 @@
-import 'package:go_router/go_router.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/services/firestore_service.dart';
 import '../../models/station_model.dart';
-import '../../routes/app_routes.dart';
 
 class StationDetailsScreen extends StatefulWidget {
   const StationDetailsScreen({
@@ -219,8 +218,9 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
                         ),
                       ),
                       onPressed: () {
-                        Navigator.pushNamed(context, AppRoutes.reserveSlot);
+                        context.push('/reserve-slot');
                       },
+
                       child: const Text('Reserve a Slot'),
                     ),
                   ),
@@ -236,8 +236,9 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
                         ),
                       ),
                       onPressed: () {
-                        Navigator.pushNamed(context, AppRoutes.qrScanner);
+                        context.push('/scan');
                       },
+
                       child: const Text('Start Charging with QR'),
                     ),
                   ),
@@ -664,14 +665,11 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
   }
 
   void _navigateToNearbyStations() {
-    context.push(
-      AppRoutes.stationList,
-      extra: StationListArgs(mainTabIndex: widget.mainTabIndex),
-    );
+    context.push('/stations?tab=${widget.mainTabIndex}');
   }
 
   void _goToMainTab(int index) {
-    context.go(AppRoutes.home, extra: index);
+    context.go('/home');
   }
 }
 

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-
-import '../../routes/app_routes.dart';
+import 'package:go_router/go_router.dart';
 
 class PaymentScreen extends StatefulWidget {
   const PaymentScreen({super.key});
@@ -41,8 +40,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
           ),
           const SizedBox(height: 12),
           FilledButton(
-            onPressed: () =>
-                Navigator.pushNamed(context, AppRoutes.bookingSuccess),
+            onPressed: () => context.push('/booking-success'),
             child: const Text('Confirm Payment'),
           ),
         ],

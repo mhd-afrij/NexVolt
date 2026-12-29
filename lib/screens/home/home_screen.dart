@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/theme/app_tokens.dart';
 import '../../core/services/weather_service.dart';
 import '../../core/services/firestore_service.dart';
 import '../../core/services/location_service.dart';
 import '../../models/station_model.dart';
 import '../../models/vehicle_model.dart';
 import '../../models/weather_snapshot.dart';
-import '../booking/booking_screen.dart';
 import '../garage/garage_screen.dart';
+import '../station/station_list_screen.dart';
 import '../planner/trip_planner_screen.dart';
-import '../profile/favorites_screen.dart';
 import '../profile/profile_screen.dart';
-import '../station/map_screen.dart';
-import 'weather_screen.dart';
+import '../../widgets/nexvolt_ui.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -24,28 +24,63 @@ class HomeScreen extends StatefulWidget {
     this.startupWarning,
     required this.enableMaps,
     this.initialTab = 0,
+    this.child,
   });
 
   final AppRepository repository;
   final String? startupWarning;
   final bool enableMaps;
   final int initialTab;
+  final Widget? child;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
-  late int _index;
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  late int _currentIndex;
+
+  final List<String> _tabPaths = [
+    '/home',
+    '/stations',
+    '/planner',
+    '/garage',
+    '/account',
+  ];
 
   @override
   void initState() {
     super.initState();
-    _index = widget.initialTab.clamp(0, 4);
+    _currentIndex = widget.initialTab.clamp(0, 4);
+    WidgetsBinding.instance.addObserver(this);
   }
 
-  void _goToTab(int value) {
-    setState(() => _index = value);
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncIndexFromRoute();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  void _syncIndexFromRoute() {
+    final location = GoRouterState.of(context).uri.toString();
+    int matchedIndex = _tabPaths.indexWhere(location.startsWith);
+    if (matchedIndex < 0) matchedIndex = 0;
+    if (matchedIndex != _currentIndex) {
+      setState(() => _currentIndex = matchedIndex);
+    }
+  }
+
+  void _onTabSelected(int index) {
+    if (index != _currentIndex) {
+      context.go(_tabPaths[index]);
+    }
+    setState(() => _currentIndex = index);
   }
 
   @override
@@ -55,74 +90,113 @@ class _HomeScreenState extends State<HomeScreen> {
         repository: widget.repository,
         startupWarning: widget.startupWarning,
         enableMaps: widget.enableMaps,
-        onGoToGarage: () => _goToTab(2),
-        onGoToAccount: () => _goToTab(4),
+        onGoToGarage: () => _onTabSelected(3),
+        onGoToAccount: () => _onTabSelected(4),
       ),
-      const TripPlannerScreen(),
+      StationListScreen(repository: widget.repository, embedded: true),
+      TripPlannerScreen(repository: widget.repository),
       GarageScreen(repository: widget.repository),
-      const BookingScreen(),
       ProfileScreen(repository: widget.repository),
     ];
 
-    return Scaffold(
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [AppColors.backgroundTop, AppColors.backgroundBottom],
-          ),
-        ),
-        child: SafeArea(
-          child: IndexedStack(index: _index, children: pages),
-        ),
+    final theme = Theme.of(context);
+    final width = MediaQuery.sizeOf(context).width;
+    final useRail = width >= 768;
+    final extendRail = width >= 1024;
+
+    const destinations = [
+      (
+        icon: Icons.home_outlined,
+        selectedIcon: Icons.home_rounded,
+        label: 'Home',
       ),
-      bottomNavigationBar: Container(
-        margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x55000000),
-              blurRadius: 25,
-              offset: Offset(0, 10),
+      (
+        icon: Icons.ev_station_outlined,
+        selectedIcon: Icons.ev_station_rounded,
+        label: 'Stations',
+      ),
+      (
+        icon: Icons.alt_route_outlined,
+        selectedIcon: Icons.alt_route_rounded,
+        label: 'Planner',
+      ),
+      (
+        icon: Icons.directions_car_outlined,
+        selectedIcon: Icons.directions_car_rounded,
+        label: 'Garage',
+      ),
+      (
+        icon: Icons.person_outline_rounded,
+        selectedIcon: Icons.person_rounded,
+        label: 'Profile',
+      ),
+    ];
+
+    final bodyContent = SafeArea(
+      child: ResponsiveContentContainer(
+        child: IndexedStack(index: _currentIndex, children: pages),
+      ),
+    );
+
+    if (useRail) {
+      return Scaffold(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        body: Row(
+          children: [
+            NavigationRail(
+              selectedIndex: _currentIndex,
+              onDestinationSelected: _onTabSelected,
+              extended: extendRail,
+              labelType: extendRail
+                  ? NavigationRailLabelType.none
+                  : NavigationRailLabelType.all,
+              leading: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.bolt_rounded,
+                      color: theme.colorScheme.primary,
+                      size: 28,
+                    ),
+                    if (extendRail) ...[
+                      const SizedBox(width: 8),
+                      Text('NexVolt', style: theme.textTheme.titleLarge),
+                    ],
+                  ],
+                ),
+              ),
+              destinations: [
+                for (final d in destinations)
+                  NavigationRailDestination(
+                    icon: Icon(d.icon),
+                    selectedIcon: Icon(d.selectedIcon),
+                    label: Text(d.label),
+                  ),
+              ],
             ),
+            VerticalDivider(width: 1, color: theme.dividerColor),
+            Expanded(child: bodyContent),
           ],
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: NavigationBar(
-            selectedIndex: _index,
-            onDestinationSelected: _goToTab,
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home),
-                label: 'Home',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.alt_route_outlined),
-                selectedIcon: Icon(Icons.alt_route),
-                label: 'Planner',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.directions_car_outlined),
-                selectedIcon: Icon(Icons.directions_car),
-                label: 'Garage',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.calendar_today_outlined),
-                selectedIcon: Icon(Icons.calendar_today),
-                label: 'Booking',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.person_outline),
-                selectedIcon: Icon(Icons.person),
-                label: 'Account',
-              ),
-            ],
-          ),
-        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      body: bodyContent,
+      bottomNavigationBar: GlassBottomNavigation(
+        selectedIndex: _currentIndex,
+        onDestinationSelected: _onTabSelected,
+        destinations: [
+          for (final d in destinations)
+            NavigationDestination(
+              icon: Icon(d.icon),
+              selectedIcon: Icon(d.selectedIcon),
+              label: d.label,
+            ),
+        ],
       ),
     );
   }
@@ -200,7 +274,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
     _loadLocationAndWeather();
   }
 
-  Future<void> _loadLocationAndWeather() async {
+  Future<void> _loadLocationAndWeather({bool forceRefresh = false}) async {
     if (!mounted) return;
     setState(() => _loadingWeather = true);
 
@@ -214,9 +288,10 @@ class _DashboardScreenState extends State<_DashboardScreen> {
         );
       }
 
-      final weather = await _WeatherService.fetchWeather(
+      final weather = await WeatherService.fetchWeather(
         latitude: _currentLatLng.latitude,
         longitude: _currentLatLng.longitude,
+        forceRefresh: forceRefresh,
       );
 
       if (!mounted) return;
@@ -244,19 +319,17 @@ class _DashboardScreenState extends State<_DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     void openMapExplorer() {
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => MapScreen(
-            repository: widget.repository,
-            initialLocation: _currentLatLng,
-            enableMaps: widget.enableMaps,
-          ),
-        ),
+      context.push(
+        '/map-explorer',
+        extra: {
+          'initialLocation': _currentLatLng,
+          'enableMaps': widget.enableMaps,
+        },
       );
     }
 
     return RefreshIndicator(
-      onRefresh: _loadLocationAndWeather,
+      onRefresh: () => _loadLocationAndWeather(forceRefresh: true),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
         children: [
@@ -290,38 +363,25 @@ class _DashboardScreenState extends State<_DashboardScreen> {
               return GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: widget.onGoToAccount,
-                child: Container(
+                child: GlassCard(
+                  glow: true,
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        AppColors.backgroundTop,
-                        AppColors.cardBackground,
-                      ],
-                    ),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.cardBorder),
-                  ),
                   child: Row(
                     children: [
                       Container(
-                        width: 52,
-                        height: 52,
+                        width: 50,
+                        height: 50,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
+                          color: AppColors.primary.withValues(alpha: 0.14),
                           border: Border.all(
-                            color: AppColors.primary.withValues(alpha: 0.75),
-                            width: 2,
-                          ),
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFF26344A), Color(0xFF1A2435)],
+                            color: AppColors.primary.withValues(alpha: 0.65),
+                            width: 1.5,
                           ),
                         ),
                         child: const Icon(
-                          Icons.person,
-                          color: AppColors.textPrimary,
+                          Icons.person_outline_rounded,
+                          color: AppColors.primary,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -330,32 +390,50 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Good Morning,',
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(color: AppColors.textSecondary),
+                              'Welcome back,',
+                              style: Theme.of(context).textTheme.bodySmall,
                             ),
                             const SizedBox(height: 2),
-                            RichText(
-                              text: TextSpan(
-                                style: Theme.of(context).textTheme.headlineSmall
-                                    ?.copyWith(fontSize: 24),
-                                children: [
-                                  const TextSpan(text: 'Welcome '),
-                                  TextSpan(
-                                    text: name,
-                                    style: const TextStyle(
-                                      color: AppColors.primary,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            Text(
+                              name,
+                              style: Theme.of(context).textTheme.headlineSmall
+                                  ?.copyWith(color: AppColors.primary),
                             ),
                           ],
                         ),
                       ),
-                      IconButton(
-                        onPressed: widget.onGoToAccount,
-                        icon: const Icon(Icons.tune, color: AppColors.primary),
+                      GlowIconButton(
+                        icon: Icons.notifications_none_rounded,
+                        tooltip: 'Notifications',
+                        onPressed: () {
+                          GlassBottomSheet.show(
+                            context: context,
+                            builder: (_) => const Padding(
+                              padding: EdgeInsets.all(AppSpacing.xl),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Notifications',
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.white,
+                                    ),
+                                  ),
+                                  SizedBox(height: AppSpacing.md),
+                                  EmptyState(
+                                    icon: Icons.notifications_off_outlined,
+                                    title: 'All caught up',
+                                    subtitle:
+                                        'Charging alerts and booking updates will appear here.',
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -470,14 +548,12 @@ class _DashboardScreenState extends State<_DashboardScreen> {
             children: [
               Expanded(
                 child: GestureDetector(
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => WeatherScreen(
-                        repository: widget.repository,
-                        initialLatitude: _currentLatLng.latitude,
-                        initialLongitude: _currentLatLng.longitude,
-                      ),
-                    ),
+                  onTap: () => context.push(
+                    '/weather',
+                    extra: {
+                      'latitude': _currentLatLng.latitude,
+                      'longitude': _currentLatLng.longitude,
+                    },
                   ),
                   child: _CardBox(
                     gradient: const LinearGradient(
@@ -498,7 +574,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                _locationLabel,
+                                _locationLabel.split(',').first.trim(),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -515,7 +591,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                           Text(
                             _weather == null
                                 ? 'Weather unavailable'
-                                : '${_weather!.temperature.toStringAsFixed(1)} F',
+                                : '${((_weather!.temperature - 32) * 5 / 9).toStringAsFixed(1)} °C',
                             style: Theme.of(context).textTheme.headlineSmall
                                 ?.copyWith(
                                   fontWeight: FontWeight.bold,
@@ -537,12 +613,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: GestureDetector(
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          FavoritesScreen(repository: widget.repository),
-                    ),
-                  ),
+                  onTap: () => context.push('/favorites'),
                   child: _CardBox(
                     backgroundColor: AppColors.cardBackgroundElevated,
                     child: StreamBuilder<List<StationModel>>(
@@ -562,7 +633,12 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                   color: AppColors.star,
                                 ),
                                 SizedBox(width: 6),
-                                Text('Favorite Station'),
+                                Expanded(
+                                  child: Text(
+                                    'Favorite Station',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
                               ],
                             ),
                             const SizedBox(height: 10),
@@ -619,13 +695,14 @@ class _DashboardScreenState extends State<_DashboardScreen> {
               children: [
                 Row(
                   children: [
-                    Text(
-                      'Map Explorer',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                    Expanded(
+                      child: Text(
+                        'Map Explorer',
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                     ),
-                    const Spacer(),
                     TextButton.icon(
                       onPressed: openMapExplorer,
                       icon: const Icon(Icons.fullscreen),
@@ -721,36 +798,35 @@ class _CardBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isLight = theme.brightness == Brightness.light;
+    final useThemeSurface = isLight && gradient == null;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: gradient == null
-            ? (backgroundColor ?? AppColors.cardBackground)
+            ? (useThemeSurface
+                  ? theme.cardColor
+                  : (backgroundColor ?? AppColors.cardBackground))
             : null,
-        gradient: gradient,
+        gradient: useThemeSurface ? null : gradient,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor ?? AppColors.cardBorder),
+        border: Border.all(
+          color: useThemeSurface
+              ? theme.dividerColor
+              : (borderColor ?? AppColors.cardBorder),
+        ),
         boxShadow: [
           BoxShadow(
-            color: glowColor ?? const Color(0x4D000000),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
+            color: useThemeSurface
+                ? const Color(0x0F0F172A)
+                : (glowColor ?? const Color(0x4D000000)),
+            blurRadius: useThemeSurface ? 12 : 24,
+            offset: Offset(0, useThemeSurface ? 4 : 10),
           ),
         ],
       ),
       child: child,
-    );
-  }
-}
-
-class _WeatherService {
-  static Future<WeatherSnapshot?> fetchWeather({
-    required double latitude,
-    required double longitude,
-  }) {
-    return WeatherService.fetchWeather(
-      latitude: latitude,
-      longitude: longitude,
     );
   }
 }

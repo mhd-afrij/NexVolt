@@ -1,97 +1,52 @@
-# flutter_application_2
+# NexVolt
 
-A new Flutter project.
+EV charging station finder, slot booking, vehicle garage, and trip planning app built with Flutter and Firebase.
 
-## Getting Started
+## Project Structure
 
-This project is a starting point for a Flutter application.
+- `lib/main.dart`, `lib/app.dart` — Startup bootstrap (`Firebase.initializeApp`), fallback handling, and root `MaterialApp.router`.
+- `lib/core/` — Configuration (`config/app_config.dart`), constants (`constants/`), services (`services/`), and theme/animations (`theme/`).
+- `lib/models/` — Typed data models (`StationModel`, `VehicleModel`, `TripPlanModel`, `ChargingSessionModel`, `WeatherSnapshot`).
+- `lib/routes/app_router.dart` — `GoRouter` route table and shell navigation.
+- `lib/screens/` — Feature screens (`auth/`, `booking/`, `charging/`, `garage/`, `home/`, `planner/`, `profile/`, `splash/`, `station/`, `vehicles/`).
+- `lib/widgets/` — Shared UI cards (`booking_card.dart`, `trip_card.dart`).
 
-A few resources to get you started if this is your first Flutter project:
+## Environment Configuration
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+Never commit `.env`, `android/local.properties`, or production API keys.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+1. Create a local `.env` file (gitignored) with:
+   - `MAPS_API_KEY=<your_google_maps_api_key>`
+   - `WEATHER_API_KEY=<optional_openweather_api_key>` (falls back to Open-Meteo when omitted)
+   - `ENABLE_WEB_MAPS=true` (for web maps)
+   - `IMPORT_SAMPLE_FIRESTORE=false`
+2. For Android native Maps SDK, set `MAPS_API_KEY=<your_key>` in `android/local.properties` (gitignored).
+3. For Web production builds, inject `window.MAPS_API_KEY` into `web/index.html` at deploy time and restrict the key by HTTP referrer and permitted APIs.
 
-## Google Maps API Setup (EV Station Finder)
+## Firebase Setup
 
-Set your Google Maps API key in all platform placeholders below:
+1. Install Firebase CLI and FlutterFire CLI if regenerating config (`firebase.json` and `lib/firebase_options.dart` are already configured for `nexvolt-c7eaf`).
+2. If Firebase is unreachable at startup, `NexVolt` falls back to offline in-memory mode (`AppRepository(useRemoteDb: false)`) with a non-blocking banner.
 
-1. Android: update `MAPS_API_KEY` in `android/local.properties`
-2. iOS: update `MAPS_API_KEY` in `ios/Flutter/Debug.xcconfig` and `ios/Flutter/Release.xcconfig`
-3. Web: replace `YOUR_GOOGLE_MAPS_API_KEY` in `web/index.html`
-
-Enable these APIs in Google Cloud Console for your key:
-
-1. Maps SDK for Android
-2. Maps SDK for iOS
-3. Maps JavaScript API
-4. Places API (recommended for search/autocomplete)
-5. Geocoding API (optional)
-
-Then run:
+## Testing & Quality Checks
 
 ```bash
-flutter clean
-flutter pub get
-flutter run
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze --no-pub
+flutter test
 ```
 
-### Web-specific note
+## Build Commands
 
-The web script currently contains `YOUR_GOOGLE_MAPS_API_KEY`. Replace it with a real key and allow your localhost/domain in HTTP referrer restrictions.
-
-To enable map rendering on web, run with:
+### Android
 
 ```bash
-flutter run -d chrome --dart-define=ENABLE_WEB_MAPS=true
+flutter build apk --release --dart-define-from-file=.env
+flutter build appbundle --release --dart-define-from-file=.env
 ```
 
-## Firebase Firestore Setup
-
-### Firebase CLI workflow
-
-1. Install the Firebase CLI:
+### Web
 
 ```bash
-npm install -g firebase-tools
+flutter build web --release --dart-define-from-file=.env
 ```
-
-2. Log in and select the project:
-
-```bash
-firebase login
-firebase use nexvolt-c7eaf
-```
-
-3. Deploy Firestore rules and indexes:
-
-```bash
-firebase deploy --only firestore
-```
-
-4. Run the Firestore emulator locally if needed:
-
-```bash
-firebase emulators:start --only firestore
-```
-
-### FlutterFire config
-
-If you need to regenerate platform configuration, run:
-
-```bash
-dart pub global activate flutterfire_cli
-dart pub global run flutterfire_cli:flutterfire configure
-```
-
-### Run the app
-
-```bash
-flutter pub get
-flutter run
-```
-
-If Firebase is not configured yet, the app falls back to local in-memory data and shows a startup warning.

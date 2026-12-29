@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../routes/app_routes.dart';
+import '../../core/constants/app_colors.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../widgets/nexvolt_ui.dart';
 
 class ChargingCompleteScreen extends StatelessWidget {
   const ChargingCompleteScreen({super.key});
@@ -10,38 +12,81 @@ class ChargingCompleteScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Charging Complete')),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.ev_station, size: 72, color: Colors.green),
-              const SizedBox(height: 12),
-              Text(
-                'Session Finished Successfully',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+      body: ResponsiveContentContainer(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            child: GlassCard(
+              glow: true,
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 72,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.primary.withValues(alpha: 0.14),
+                      border: Border.all(
+                        color: AppColors.primary.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.check_rounded,
+                      size: 38,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(
+                    'Session Finished Successfully',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  const _SummaryRow(
+                    label: 'Energy Delivered',
+                    value: '14.2 kWh',
+                  ),
+                  const Divider(height: AppSpacing.lg),
+                  const _SummaryRow(label: 'Total Cost', value: 'LKR 966'),
+                  const Divider(height: AppSpacing.lg),
+                  const _SummaryRow(label: 'Duration', value: '42 minutes'),
+                  const SizedBox(height: AppSpacing.xl),
+                  PrimaryGlowButton(
+                    label: 'Back to Home',
+                    onPressed: () => context.go('/home'),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  SecondaryGlassButton(
+                    label: 'View Booking History',
+                    onPressed: () => context.push('/booking-history'),
+                  ),
+                ],
               ),
-              const SizedBox(height: 10),
-              const Text('Energy Delivered: 14.2 kWh'),
-              const Text('Total Cost: LKR 966'),
-              const Text('Duration: 42 minutes'),
-              const SizedBox(height: 18),
-              FilledButton(
-                onPressed: () => context.go(AppRoutes.home),
-                child: const Text('Back to Home'),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton(
-                onPressed: () => context.push(AppRoutes.bookingHistory),
-                child: const Text('View Booking History'),
-              ),
-            ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _SummaryRow extends StatelessWidget {
+  const _SummaryRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: Theme.of(context).textTheme.bodySmall),
+        Text(value, style: Theme.of(context).textTheme.titleSmall),
+      ],
     );
   }
 }

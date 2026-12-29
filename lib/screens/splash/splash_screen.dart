@@ -1,8 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../core/constants/app_colors.dart';
-import '../../core/app_animations.dart';
-import '../../core/services/firebase_auth_service.dart';
+import '../../core/services/local_auth_service.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -13,9 +15,11 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-  late Animation<double> _fadeAnimation;
+  late final AnimationController _controller;
+  late final Animation<double> _arcProgress;
+  late final Animation<double> _boltReveal;
+  late final Animation<double> _wordmarkOpacity;
+  late final Animation<Offset> _wordmarkSlide;
 
   @override
   void initState() {
@@ -23,22 +27,35 @@ class _SplashScreenState extends State<SplashScreen>
 
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 2),
+      duration: const Duration(milliseconds: 1450),
     );
 
-    _scaleAnimation = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween(begin: 0.8, end: 1.2), weight: 50),
-      TweenSequenceItem(tween: Tween(begin: 1.2, end: 1.0), weight: 50),
-    ]).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+    _arcProgress = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.0, 0.72, curve: Curves.easeOutCubic),
+    );
 
-    _fadeAnimation = Tween<double>(
-      begin: 0,
-      end: 1,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeIn));
+    _boltReveal = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.22, 0.78, curve: Curves.easeOutQuart),
+    );
 
-    _controller.repeat(reverse: true);
+    _wordmarkOpacity = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.42, 0.92, curve: Curves.easeOut),
+    );
 
-    final isSignedIn = FirebaseAuthService.isSignedIn;
+    _wordmarkSlide =
+        Tween<Offset>(begin: const Offset(0, 0.14), end: Offset.zero).animate(
+          CurvedAnimation(
+            parent: _controller,
+            curve: const Interval(0.42, 0.92, curve: Curves.easeOutCubic),
+          ),
+        );
+
+    _controller.forward();
+
+    final isSignedIn = LocalAuthService.isSignedIn;
 
     Future.delayed(Duration(seconds: isSignedIn ? 1 : 4), () {
       if (!mounted) return;
@@ -60,73 +77,186 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion && _controller.value < 1.0) {
+      _controller.value = 1.0;
+    }
+
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(color: AppColors.voidBase),
+      backgroundColor: AppColors.voidBase,
+      body: SafeArea(
         child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AnimatedBuilder(
-                animation: _controller,
-                builder: (context, child) {
-                  return Transform.scale(
-                    scale: _scaleAnimation.value,
-                    child: Opacity(
-                      opacity: _fadeAnimation.value,
-                      child: Container(
-                        width: 120,
-                        height: 120,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: AppColors.primaryGradient,
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.primary.withValues(alpha: 0.4),
-                              blurRadius: 40,
-                              spreadRadius: -10,
-                            ),
-                          ],
-                        ),
-                        child: const Center(
-                          child: Text('⚡', style: TextStyle(fontSize: 50)),
-                        ),
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              return Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 136,
+                    height: 136,
+                    child: CustomPaint(
+                      painter: _ConduitGaugePainter(
+                        arcProgress: _arcProgress.value,
+                        boltProgress: _boltReveal.value,
                       ),
                     ),
-                  );
-                },
-              ),
-              const SizedBox(height: 32),
-              ShaderMask(
-                shaderCallback: (bounds) =>
-                    AppColors.primaryGradient.createShader(bounds),
-                child: const Text(
-                  'NexVolt',
-                  style: TextStyle(
-                    fontFamily: 'Manrope',
-                    fontSize: 36,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.5,
-                    color: Colors.white,
                   ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Power Your Journey',
-                style: TextStyle(
-                  fontFamily: 'Public Sans',
-                  fontSize: 14,
-                  color: AppColors.onSurfaceVariant,
-                  letterSpacing: 0.5,
-                ),
-              ),
-              const SizedBox(height: 60),
-              AppAnimations.pulseIndicator(),
-            ],
+                  const SizedBox(height: 32),
+                  SlideTransition(
+                    position: _wordmarkSlide,
+                    child: FadeTransition(
+                      opacity: _wordmarkOpacity,
+                      child: Column(
+                        children: [
+                          const Text(
+                            'NexVolt',
+                            style: TextStyle(
+                              fontFamily: 'Manrope',
+                              fontSize: 38,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.6,
+                              color: AppColors.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Power your journey',
+                            style: TextStyle(
+                              fontFamily: 'Public Sans',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 28),
+                          SizedBox(
+                            width: 148,
+                            height: 2,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(2),
+                              child: LinearProgressIndicator(
+                                value: _arcProgress.value,
+                                backgroundColor: AppColors.surfaceContainerHigh,
+                                valueColor: const AlwaysStoppedAnimation<Color>(
+                                  AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
     );
+  }
+}
+
+class _ConduitGaugePainter extends CustomPainter {
+  const _ConduitGaugePainter({
+    required this.arcProgress,
+    required this.boltProgress,
+  });
+
+  final double arcProgress;
+  final double boltProgress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width * 0.44;
+
+    // Outer precision track
+    final trackPaint = Paint()
+      ..color = AppColors.outlineVariant
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    canvas.drawCircle(center, radius, trackPaint);
+
+    // 24 radial instrument ticks
+    final tickPaint = Paint()
+      ..color = AppColors.outline
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round;
+
+    const tickCount = 24;
+    for (var i = 0; i < tickCount; i++) {
+      final angle = (2 * math.pi * i) / tickCount - math.pi / 2;
+      final isMajor = i % 6 == 0;
+      final inner = radius - (isMajor ? 9 : 5);
+      final outer = radius - 2;
+      canvas.drawLine(
+        Offset(
+          center.dx + math.cos(angle) * inner,
+          center.dy + math.sin(angle) * inner,
+        ),
+        Offset(
+          center.dx + math.cos(angle) * outer,
+          center.dy + math.sin(angle) * outer,
+        ),
+        tickPaint,
+      );
+    }
+
+    // Swept voltage arc
+    if (arcProgress > 0) {
+      final arcRect = Rect.fromCircle(center: center, radius: radius);
+      final sweep = 2 * math.pi * arcProgress;
+
+      final glowPaint = Paint()
+        ..color = AppColors.primary.withValues(alpha: 0.18 * arcProgress)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 7
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
+      canvas.drawArc(arcRect, -math.pi / 2, sweep, false, glowPaint);
+
+      final arcPaint = Paint()
+        ..shader = const SweepGradient(
+          startAngle: -math.pi / 2,
+          endAngle: 1.5 * math.pi,
+          colors: [AppColors.secondary, AppColors.primary],
+        ).createShader(arcRect)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.8
+        ..strokeCap = StrokeCap.round;
+      canvas.drawArc(arcRect, -math.pi / 2, sweep, false, arcPaint);
+    }
+
+    // Inner core plate
+    final corePaint = Paint()
+      ..color = AppColors.surfaceContainerLow
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(center, radius * 0.66, corePaint);
+
+    // Crisp geometric vector bolt
+    if (boltProgress > 0) {
+      final s = radius * 0.42 * (0.85 + 0.15 * boltProgress);
+      final boltPath = Path()
+        ..moveTo(center.dx + s * 0.14, center.dy - s * 1.0)
+        ..lineTo(center.dx - s * 0.56, center.dy + s * 0.08)
+        ..lineTo(center.dx - s * 0.04, center.dy + s * 0.08)
+        ..lineTo(center.dx - s * 0.18, center.dy + s * 1.0)
+        ..lineTo(center.dx + s * 0.56, center.dy - s * 0.10)
+        ..lineTo(center.dx + s * 0.04, center.dy - s * 0.10)
+        ..close();
+
+      final boltPaint = Paint()
+        ..color = AppColors.primary.withValues(alpha: boltProgress)
+        ..style = PaintingStyle.fill;
+      canvas.drawPath(boltPath, boltPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ConduitGaugePainter oldDelegate) {
+    return oldDelegate.arcProgress != arcProgress ||
+        oldDelegate.boltProgress != boltProgress;
   }
 }

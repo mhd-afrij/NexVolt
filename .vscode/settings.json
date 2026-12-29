@@ -3,5 +3,8 @@
     "cSpell.words": [
         "nexvolt"
     ],
-    "java.configuration.updateBuildConfiguration": "interactive"
+    "java.configuration.updateBuildConfiguration": "interactive",
+    "gradle.nestedProjects": [
+        "android"
+    ]
 }

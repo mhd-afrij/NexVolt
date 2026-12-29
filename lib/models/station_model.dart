@@ -29,7 +29,7 @@ class StationModel {
 
   String get availabilityLabel {
     if (availableSlots == null && totalSlots == null) {
-      return 'Availability live from Firebase';
+      return 'Availability unknown';
     }
 
     if (totalSlots != null && totalSlots! > 0) {
@@ -37,7 +37,7 @@ class StationModel {
     }
 
     return availableSlots == null
-        ? 'Availability live from Firebase'
+        ? 'Availability unknown'
         : '${availableSlots!} slots available';
   }
 

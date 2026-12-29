@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../core/services/local_auth_service.dart';
 import '../../core/services/firestore_service.dart';
+import '../../core/theme/app_settings_controller.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../widgets/nexvolt_ui.dart';
 import 'favorites_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -43,6 +48,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final settings = AppSettingsScope.maybeOf(context);
+    final activeThemeMode = settings?.themeMode ?? ThemeMode.light;
+    final activeLang = settings?.locale.languageCode ?? 'en';
+
     return StreamBuilder<Map<String, dynamic>>(
       stream: widget.repository.watchProfile(),
       builder: (context, snapshot) {
@@ -65,76 +75,163 @@ class _ProfileScreenState extends State<ProfileScreen> {
         }
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.xl,
+          ),
           children: [
-            Text(
-              'Profile',
-              style: Theme.of(
-                context,
-              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  children: [
-                    TextField(
-                      controller: _nameController,
-                      decoration: const InputDecoration(labelText: 'Name'),
+            Text('Profile & Settings', style: theme.textTheme.headlineSmall),
+            const SizedBox(height: AppSpacing.md),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Account Details', style: theme.textTheme.titleMedium),
+                  const SizedBox(height: AppSpacing.md),
+                  TextField(
+                    controller: _nameController,
+                    decoration: const InputDecoration(labelText: 'Name'),
+                  ),
+                  const SizedBox(height: AppSpacing.sm + 2),
+                  TextField(
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(labelText: 'Email'),
+                  ),
+                  const SizedBox(height: AppSpacing.sm + 2),
+                  TextField(
+                    controller: _homeCityController,
+                    decoration: const InputDecoration(labelText: 'Home City'),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: _saving ? null : _saveProfile,
+                      child: Text(_saving ? 'Saving...' : 'Save Profile'),
                     ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _emailController,
-                      decoration: const InputDecoration(labelText: 'Email'),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _homeCityController,
-                      decoration: const InputDecoration(labelText: 'Home City'),
-                    ),
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: _saving ? null : _saveProfile,
-                        child: Text(_saving ? 'Saving...' : 'Save Profile'),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 12),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Favorite Charging Stations',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+            const SizedBox(height: AppSpacing.md),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Appearance', style: theme.textTheme.titleMedium),
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Light'),
+                        selected: activeThemeMode == ThemeMode.light,
+                        onSelected: (_) =>
+                            settings?.setThemeMode(ThemeMode.light),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text('Navigate your charging activity via sub-tabs.'),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                FavoritesScreen(repository: widget.repository),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.subdirectory_arrow_right),
-                      label: const Text('Open Activity Sub-Tabs'),
-                    ),
-                  ],
-                ),
+                      ChoiceChip(
+                        label: const Text('Dark'),
+                        selected: activeThemeMode == ThemeMode.dark,
+                        onSelected: (_) =>
+                            settings?.setThemeMode(ThemeMode.dark),
+                      ),
+                      ChoiceChip(
+                        label: const Text('System'),
+                        selected: activeThemeMode == ThemeMode.system,
+                        onSelected: (_) =>
+                            settings?.setThemeMode(ThemeMode.system),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text('Language', style: theme.textTheme.titleMedium),
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('English'),
+                        selected: activeLang == 'en',
+                        onSelected: (_) =>
+                            settings?.setLocale(const Locale('en')),
+                      ),
+                      ChoiceChip(
+                        label: const Text('සිංහල'),
+                        selected: activeLang == 'si',
+                        onSelected: (_) =>
+                            settings?.setLocale(const Locale('si')),
+                      ),
+                      ChoiceChip(
+                        label: const Text('தமிழ்'),
+                        selected: activeLang == 'ta',
+                        onSelected: (_) =>
+                            settings?.setLocale(const Locale('ta')),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Activity & Shortcuts',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => FavoritesScreen(
+                                repository: widget.repository,
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.favorite_outline_rounded),
+                        label: const Text('Favorites & Activity'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => context.push('/booking-history'),
+                        icon: const Icon(Icons.receipt_long_outlined),
+                        label: const Text('Booking History'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => context.push('/charging'),
+                        icon: const Icon(Icons.bolt_rounded),
+                        label: const Text('Charging Overview'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          await LocalAuthService.signOut();
+                          widget.repository.clearUserCache();
+                          if (context.mounted) {
+                            context.go('/login');
+                          }
+                        },
+                        icon: const Icon(Icons.logout_rounded),
+                        label: Text(
+                          LocalAuthService.isSignedIn
+                              ? 'Sign Out'
+                              : 'Sign In',
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ],

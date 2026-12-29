@@ -4,199 +4,174 @@ class AppColors {
   AppColors._();
 
   // ═══════════════════════════════════════════════════════════════
-  // KINETIC CONDUIT PALETTE
+  // BLACK GLASS + EMERALD GLOW PALETTE
   // ═══════════════════════════════════════════════════════════════
 
-  // ── The Void Base (Background) ─────────────────────────────────
-  static const Color voidBase = Color(0xFF0A0E12);
-  static const Color surface = voidBase;
-  static const Color background = voidBase;
+  static const Color background = Color(0xFF050706);
+  static const Color voidBase = background;
+  static const Color surface = Color(0xFF101713);
+  static const Color elevated = Color(0xFF1B2921);
+
+  static const Color primary = Color(0xFF00E676);
+  static const Color accent = Color(0xFF39D98A);
+  static const Color mint = Color(0xFFB6FFDC);
+  static const Color white = Color(0xFFFFFFFF);
+  static const Color secondaryText = Color(0xFFA3AEA7);
+  static const Color mutedText = Color(0xFF6F7D74);
+  static const Color border = Color(0x1FFFFFFF);
+  static const Color error = Color(0xFFFF5B63);
+  static const Color warning = Color(0xFFFFB84D);
 
   // ── Surface Hierarchy (Tonal Layering) ──────────────────────────
-  static const Color surfaceContainerLowest = Color(0xFF0D1117);
-  static const Color surfaceContainerLow = Color(0xFF111921);
-  static const Color surfaceContainer = Color(0xFF151D26);
-  static const Color surfaceContainerHigh = Color(0xFF1A222C);
-  static const Color surfaceContainerHighest = Color(0xFF1F2832);
+  static const Color surfaceContainerLowest = background;
+  static const Color surfaceContainerLow = surface;
+  static const Color surfaceContainer = Color(0xFF131C17);
+  static const Color surfaceContainerHigh = elevated;
+  static const Color surfaceContainerHighest = Color(0xFF223329);
 
-  // ── Electric Volt (Primary) ─────────────────────────────────────
-  static const Color primary = Color(0xFF39FF14);
-  static const Color primaryDim = Color(0xFF1A9922);
-  static const Color primaryContainer = Color(0xFF228B22);
-  static const Color onPrimary = Color(0xFF0A0E12);
-  static const Color onPrimaryContainer = primary;
+  // ── Primary Variants ────────────────────────────────────────────
+  static const Color primaryDim = Color(0xFF00B85E);
+  static const Color primaryContainer = Color(0xFF0D3822);
+  static const Color onPrimary = background;
+  static const Color onPrimaryContainer = mint;
 
-  // ── Pulse Cyan (Secondary) ─────────────────────────────────────
-  static const Color secondary = Color(0xFF00F5FF);
-  static const Color secondaryDim = Color(0xFF008B94);
-  static const Color secondaryContainer = Color(0xFF005F66);
-  static const Color onSecondary = voidBase;
-  static const Color onSecondaryContainer = secondary;
+  // ── Secondary / Accent Variants ─────────────────────────────────
+  static const Color secondary = accent;
+  static const Color secondaryDim = Color(0xFF259E63);
+  static const Color secondaryContainer = Color(0xFF133324);
+  static const Color onSecondary = background;
+  static const Color onSecondaryContainer = mint;
 
   // ── Tertiary ────────────────────────────────────────────────────
-  static const Color tertiary = Color(0xFFB388FF);
-  static const Color onTertiary = voidBase;
+  static const Color tertiary = mint;
+  static const Color onTertiary = background;
 
   // ── Error ───────────────────────────────────────────────────────
-  static const Color error = Color(0xFFFF5252);
-  static const Color onError = voidBase;
-  static const Color errorContainer = Color(0xFF4A1515);
+  static const Color onError = background;
+  static const Color errorContainer = Color(0xFF3D1417);
   static const Color onErrorContainer = error;
 
   // ── On-Surface (Text Hierarchy) ─────────────────────────────────
-  static const Color onSurface = Color(0xFFE6EBF0);
-  static const Color onSurfaceVariant = Color(0xFF8B949E);
-  static const Color outline = Color(0xFF30363D);
-  static const Color outlineVariant = Color(0xFF21262D);
+  static const Color onSurface = white;
+  static const Color onSurfaceVariant = secondaryText;
+  static const Color outline = border;
+  static const Color outlineVariant = Color(0x14FFFFFF);
 
-  // ── Ghost Border (15% opacity for accessibility) ───────────────
-  static const Color ghostBorder = Color(0x26FFFFFF);
-  static const Color ghostBorderSecondary = Color(0x3300F5FF);
+  // ── Ghost Border ────────────────────────────────────────────────
+  static const Color ghostBorder = border;
+  static const Color ghostBorderSecondary = Color(0x4000E676);
 
   // ═══════════════════════════════════════════════════════════════
-  // GRADIENTS
+  // GRADIENTS (Controlled & Minimal)
   // ═══════════════════════════════════════════════════════════════
 
-  // Primary CTA Gradient (Electric Volt → Green)
   static const LinearGradient primaryGradient = LinearGradient(
-    colors: [primary, primaryContainer],
+    colors: [primary, accent],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
-  // Secondary Gradient (Cyan to Electric)
   static const LinearGradient secondaryGradient = LinearGradient(
-    colors: [secondary, primary],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-  );
-
-  // Accent Glow Gradient
-  static const LinearGradient accentGlowGradient = LinearGradient(
-    colors: [Color(0x0039FF14), Color(0x0000F5FF)],
+    colors: [surface, background],
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
   );
 
-  // Vehicle Card Gradient
+  static const LinearGradient accentGlowGradient = LinearGradient(
+    colors: [Color(0x2200E676), Color(0x00050706)],
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+  );
+
   static const LinearGradient vehicleCardGradient = LinearGradient(
-    colors: [Color(0xFF1A222C), Color(0xFF0D1117)],
+    colors: [elevated, surface],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   // ═══════════════════════════════════════════════════════════════
-  // SHADOWS & GLOWS
+  // SHADOWS & GLOWS (Controlled Emerald Ambient Glow)
   // ═══════════════════════════════════════════════════════════════
 
-  // Ambient Glow (Primary tinted)
-  static Color primaryGlow = primary.withValues(alpha: 0.10);
-  static Color primaryGlowStrong = primary.withValues(alpha: 0.20);
-
-  // Secondary Glow
-  static Color secondaryGlow = secondary.withValues(alpha: 0.10);
-  static Color secondaryGlowStrong = secondary.withValues(alpha: 0.20);
-
-  // Card Shadow (tinted, not black)
-  static Color cardShadow = primary.withValues(alpha: 0.08);
-  static Color cardShadowStrong = primary.withValues(alpha: 0.15);
+  static Color primaryGlow = primary.withValues(alpha: 0.14);
+  static Color primaryGlowStrong = primary.withValues(alpha: 0.24);
+  static Color secondaryGlow = accent.withValues(alpha: 0.12);
+  static Color secondaryGlowStrong = accent.withValues(alpha: 0.20);
+  static Color cardShadow = Colors.black.withValues(alpha: 0.40);
+  static Color cardShadowStrong = primary.withValues(alpha: 0.16);
 
   // ═══════════════════════════════════════════════════════════════
-  // NAVIGATION
-  // ═══════════════════════════════════════════════════════════════
-  // NAVIGATION
+  // NAVIGATION & INPUTS
   // ═══════════════════════════════════════════════════════════════
 
-  // navBackground is defined above with glass effect for legacy compatibility
   static const Color navSelected = primary;
-  static const Color navUnselected = onSurfaceVariant;
+  static const Color navUnselected = mutedText;
+  static const Color navBackground = Color(0xE6101713);
+  static const Color navInactive = mutedText;
 
-  // ═══════════════════════════════════════════════════════════════
-  // INPUTS & FIELDS
-  // ═══════════════════════════════════════════════════════════════
-
-  static const Color inputFill = surfaceContainerHighest;
-  static const Color inputBorder = Colors.transparent;
-  static const Color inputFocusedBorder = secondary;
-  static const Color inputFocusedGlow = Color(0x4000F5FF); // secondary 25%
+  static const Color inputFill = surface;
+  static const Color inputBorder = border;
+  static const Color inputFocusedBorder = primary;
+  static const Color inputFocusedGlow = Color(0x3300E676);
 
   // ═══════════════════════════════════════════════════════════════
   // STATUS COLORS
   // ═══════════════════════════════════════════════════════════════
 
   static const Color success = primary;
-  static const Color warning = Color(0xFFFFA726);
-  static const Color info = secondary;
+  static const Color info = accent;
 
-  // Battery Status
   static const Color batteryLow = error;
   static const Color batteryMedium = warning;
   static const Color batteryHigh = primary;
 
-  // Charging Status
   static const Color charging = primary;
-  static const Color chargingComplete = secondary;
+  static const Color chargingComplete = mint;
 
   // ═══════════════════════════════════════════════════════════════
-  // MISC
+  // MISC & LEGACY ALIASES
   // ═══════════════════════════════════════════════════════════════
 
-  static const Color divider = Color(0xFF21262D);
-  static const Color shimmerBase = surfaceContainerLow;
-  static const Color shimmerHighlight = surfaceContainerHigh;
+  static const Color divider = border;
+  static const Color shimmerBase = surface;
+  static const Color shimmerHighlight = elevated;
 
-  // OTP
-  static const Color otpBoxFill = surfaceContainerHighest;
-  static const Color otpBoxFocused = secondary;
+  static const Color otpBoxFill = surface;
+  static const Color otpBoxFocused = primary;
 
-  // Cards
-  static const Color cardBackground = surfaceContainerLow;
+  static const Color cardBackground = surface;
   static const BorderRadius cardBorderRadius = BorderRadius.only(
     topLeft: Radius.circular(24),
     topRight: Radius.circular(24),
   );
 
-  // ═══════════════════════════════════════════════════════════════
-  // LEGACY ALIASES (for compatibility)
-  // ═══════════════════════════════════════════════════════════════
-
-  static const Color accent = primary;
-  static const Color electricBlue = secondary;
+  static const Color electricBlue = accent;
   static const Color emeraldGreen = primary;
-  static const Color textPrimary = onSurface;
-  static const Color textSecondary = onSurfaceVariant;
-  static const Color textHint = onSurfaceVariant;
-  static const Color cardBorder = outlineVariant;
-  static const Color backgroundTop = voidBase;
-  static const Color backgroundBottom = surfaceContainerLow;
-  static const Color cardBackgroundElevated = surfaceContainerHigh;
-  static const Color navBackground = Color(
-    0xE6151D26,
-  ); // glass effect for legacy
-  static const Color navInactive = onSurfaceVariant;
-  static const Color star = Color(0xFFFFC107);
-  static const Color weatherCard = surfaceContainerHigh;
+  static const Color textPrimary = white;
+  static const Color textSecondary = secondaryText;
+  static const Color textHint = mutedText;
+  static const Color cardBorder = border;
+  static const Color backgroundTop = background;
+  static const Color backgroundBottom = surface;
+  static const Color cardBackgroundElevated = elevated;
+  static const Color star = warning;
+  static const Color weatherCard = elevated;
 
-  // Button Colors
   static const Color buttonTextColor = onPrimary;
-  static const Color buttonDisabled = surfaceContainerHigh;
+  static const Color buttonDisabled = elevated;
 
-  // Step Indicator
-  static const Color stepActive = secondary;
-  static const Color stepDone = primary;
-  static const Color stepInactive = outline;
+  static const Color stepActive = primary;
+  static const Color stepDone = accent;
+  static const Color stepInactive = border;
 
-  // Snackbar
   static const Color snackBarError = error;
   static const Color snackBarSuccess = primary;
-  static const Color snackBarInfo = secondary;
+  static const Color snackBarInfo = accent;
 
-  // Language Selection
-  static const Color langSelectedBg = Color(0x3300F5FF);
-  static const Color langUnselectedBg = surfaceContainerHigh;
-  static const Color langSelectedBorder = secondary;
+  static const Color langSelectedBg = Color(0x2600E676);
+  static const Color langUnselectedBg = surface;
+  static const Color langSelectedBorder = primary;
 
-  // Dropdown
-  static const Color dropdownSelected = secondary;
-  static const Color dropdownUnselected = surfaceContainerHigh;
+  static const Color dropdownSelected = primary;
+  static const Color dropdownUnselected = surface;
 }

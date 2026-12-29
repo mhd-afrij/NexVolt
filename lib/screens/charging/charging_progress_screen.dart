@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../routes/app_routes.dart';
+import '../../core/constants/app_colors.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../widgets/nexvolt_ui.dart';
 
 class ChargingProgressScreen extends StatefulWidget {
   const ChargingProgressScreen({super.key});
@@ -21,45 +24,103 @@ class _ChargingProgressScreenState extends State<ChargingProgressScreen> {
   @override
   Widget build(BuildContext context) {
     final percentage = (_progress * 100).round();
+    final energyKwh = (percentage * 0.155).toStringAsFixed(1);
+    final estCost = (percentage * 12).round();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Charging Progress')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
+      appBar: AppBar(title: const Text('Charging Session')),
+      body: ResponsiveContentContainer(
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          children: [
+            GlassCard(
+              glow: true,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.xl,
+              ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Battery: $percentage%',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Battery: $percentage%',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const StatusBadge(
+                        label: 'Active',
+                        color: AppColors.primary,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  LinearProgressIndicator(value: _progress, minHeight: 10),
-                  const SizedBox(height: 8),
-                  const Text('Session energy: 8.7 kWh • Cost: LKR 592'),
+                  const SizedBox(height: AppSpacing.xl),
+                  ChargingProgressRing(
+                    progress: _progress,
+                    centerLabel: '$percentage%',
+                    subtitle: 'DC Fast Charge',
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _MetricBox(
+                          label: 'Energy',
+                          value: '$energyKwh kWh',
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: _MetricBox(
+                          label: 'Est. Cost',
+                          value: 'LKR $estCost',
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: _boost,
-            icon: const Icon(Icons.bolt),
-            label: const Text('Refresh Progress'),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () =>
-                Navigator.pushNamed(context, AppRoutes.chargingComplete),
-            icon: const Icon(Icons.stop_circle_outlined),
-            label: const Text('Stop Charging'),
-          ),
+            const SizedBox(height: AppSpacing.lg),
+            PrimaryGlowButton(
+              label: 'Refresh Progress',
+              icon: Icons.bolt_rounded,
+              onPressed: _boost,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            SecondaryGlassButton(
+              label: 'Stop Charging',
+              icon: Icons.stop_circle_outlined,
+              onPressed: () => context.push('/charging-complete'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MetricBox extends StatelessWidget {
+  const _MetricBox({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.elevated,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 4),
+          Text(value, style: Theme.of(context).textTheme.titleMedium),
         ],
       ),
     );

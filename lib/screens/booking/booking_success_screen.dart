@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../routes/app_routes.dart';
-
 class BookingSuccessScreen extends StatelessWidget {
   const BookingSuccessScreen({super.key});
 
@@ -32,13 +30,13 @@ class BookingSuccessScreen extends StatelessWidget {
               ),
               const SizedBox(height: 18),
               FilledButton.icon(
-                onPressed: () => context.push(AppRoutes.qrScanner),
+                onPressed: () => context.push('/scan'),
                 icon: const Icon(Icons.qr_code_scanner),
                 label: const Text('Scan QR to Start'),
               ),
               const SizedBox(height: 8),
               OutlinedButton(
-                onPressed: () => context.go(AppRoutes.home),
+                onPressed: () => context.go('/home'),
                 child: const Text('Back to Home'),
               ),
             ],
