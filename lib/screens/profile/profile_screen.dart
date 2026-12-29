@@ -6,6 +6,7 @@ import '../../core/services/firestore_service.dart';
 import '../../core/theme/app_settings_controller.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../widgets/nexvolt_ui.dart';
+import '../../widgets/shad_feedback.dart';
 import 'favorites_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -41,9 +42,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     if (!mounted) return;
     setState(() => _saving = false);
-    ScaffoldMessenger.of(
+    ShadToast.show(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Profile updated')));
+      title: 'Profile updated',
+      variant: ShadVariant.success,
+    );
   }
 
   @override

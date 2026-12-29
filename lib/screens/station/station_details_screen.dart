@@ -6,6 +6,7 @@ import '../../core/config/app_config.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/services/firestore_service.dart';
 import '../../models/station_model.dart';
+import '../../widgets/shad_feedback.dart';
 
 class StationDetailsScreen extends StatefulWidget {
   const StationDetailsScreen({
@@ -84,6 +85,11 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
         builder: (dialogContext) {
           return AlertDialog(
             backgroundColor: surface,
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: Color(0x1FFFFFFF)),
+            ),
             title: const Text('Update Availability'),
             content: Form(
               key: formKey,
@@ -153,10 +159,10 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
       final totalSlots = int.parse(totalController.text.trim());
       if (availableSlots > totalSlots) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Available slots cannot exceed total slots.'),
-            ),
+          ShadToast.show(
+            context,
+            title: 'Available slots cannot exceed total slots.',
+            variant: ShadVariant.warning,
           );
         }
         return;
@@ -178,9 +184,11 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
         );
       });
 
-      ScaffoldMessenger.of(
+      ShadToast.show(
         context,
-      ).showSnackBar(const SnackBar(content: Text('Availability updated.')));
+        title: 'Availability updated.',
+        variant: ShadVariant.success,
+      );
     } finally {
       availableController.dispose();
       totalController.dispose();
@@ -657,8 +665,10 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
       await launchUrl(googleMapsUri);
     } else {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open Google Maps')),
+        ShadToast.show(
+          context,
+          title: 'Could not open Google Maps',
+          variant: ShadVariant.destructive,
         );
       }
     }

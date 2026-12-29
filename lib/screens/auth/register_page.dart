@@ -1,4 +1,6 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/services/firestore_service.dart';
@@ -6,11 +8,13 @@ import '../../core/services/local_auth_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/text_styles.dart';
 import '../../widgets/glass_components.dart';
-import 'auth_check_screen.dart';
-import 'login_page.dart';
+import '../../widgets/google_sign_in_button.dart';
+import '../../widgets/shad_feedback.dart';
 
 class RegisterPage extends StatefulWidget {
-  const RegisterPage({super.key});
+  const RegisterPage({super.key, this.repository});
+
+  final AppRepository? repository;
 
   @override
   State<RegisterPage> createState() => _RegisterPageState();
@@ -26,6 +30,7 @@ class _RegisterPageState extends State<RegisterPage> {
   final TextEditingController confirmPassController = TextEditingController();
 
   bool _isLoading = false;
+  bool _isGoogleLoading = false;
   bool _obscurePass = true;
   bool _obscureConfirm = true;
 
@@ -57,7 +62,7 @@ class _RegisterPageState extends State<RegisterPage> {
         await LocalAuthService.updateDisplayName(fullName);
       }
 
-      final repository = AppRepository(useRemoteDb: false);
+      final repository = widget.repository ?? AppRepository(useRemoteDb: true);
       try {
         await repository.updateProfile(
           name: fullName,
@@ -65,26 +70,64 @@ class _RegisterPageState extends State<RegisterPage> {
           homeCity: '',
         );
       } finally {
-        await repository.dispose();
+        if (widget.repository == null) {
+          await repository.dispose();
+        }
       }
 
       if (!mounted) return;
 
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (_) => const AuthCheckScreen()),
-        (route) => false,
-      );
+      context.go('/auth-check');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Registration failed. Try again.'),
-          backgroundColor: AppColors.error,
-        ),
+      final message = e is FirebaseAuthException
+          ? _registerErrorMessage(e)
+          : 'Registration failed. Try again.';
+      ShadToast.show(
+        context,
+        title: message,
+        variant: ShadVariant.destructive,
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  String _registerErrorMessage(FirebaseAuthException error) {
+    switch (error.code) {
+      case 'email-already-in-use':
+        return 'An account already exists for this email.';
+      case 'weak-password':
+        return 'Password is too weak. Use at least 6 characters.';
+      case 'invalid-email':
+        return 'Please enter a valid email address.';
+      case 'network-request-failed':
+        return 'Network error. Check your internet connection.';
+      case 'popup-closed-by-user':
+        return 'Google sign-in was cancelled.';
+      default:
+        return error.message ?? 'Registration failed. Try again.';
+    }
+  }
+
+  Future<void> _handleGoogleSignIn() async {
+    setState(() => _isGoogleLoading = true);
+    try {
+      await LocalAuthService.signInWithGoogle();
+      if (!mounted) return;
+      context.go('/auth-check');
+    } catch (e) {
+      if (!mounted) return;
+      final message = e is FirebaseAuthException
+          ? _registerErrorMessage(e)
+          : 'Google sign-in failed. Try again.';
+      ShadToast.show(
+        context,
+        title: message,
+        variant: ShadVariant.destructive,
+      );
+    } finally {
+      if (mounted) setState(() => _isGoogleLoading = false);
     }
   }
 
@@ -105,7 +148,9 @@ class _RegisterPageState extends State<RegisterPage> {
                   children: [
                     GlowIconButton(
                       icon: Icons.arrow_back_rounded,
-                      onPressed: () => Navigator.of(context).maybePop(),
+                      onPressed: () => context.canPop()
+                          ? context.pop()
+                          : context.go('/language'),
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     Text(
@@ -220,6 +265,33 @@ class _RegisterPageState extends State<RegisterPage> {
                             isLoading: _isLoading,
                             onPressed: _handleRegister,
                           ),
+                          const SizedBox(height: AppSpacing.md),
+                          Row(
+                            children: [
+                              const Expanded(
+                                child: Divider(color: AppColors.border),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.md,
+                                ),
+                                child: Text(
+                                  'or',
+                                  style: AppTextStyles.caption(
+                                    color: AppColors.mutedText,
+                                  ),
+                                ),
+                              ),
+                              const Expanded(
+                                child: Divider(color: AppColors.border),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          GoogleSignInButton(
+                            isLoading: _isGoogleLoading,
+                            onPressed: _handleGoogleSignIn,
+                          ),
                         ],
                       ),
                     ),
@@ -235,12 +307,7 @@ class _RegisterPageState extends State<RegisterPage> {
                           ),
                         ),
                         TextButton(
-                          onPressed: () => Navigator.pushReplacement(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const LoginPage(),
-                            ),
-                          ),
+                          onPressed: () => context.go('/login'),
                           child: Text(
                             'Login',
                             style: AppTextStyles.button(

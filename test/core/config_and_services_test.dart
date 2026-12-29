@@ -5,6 +5,7 @@ import 'package:nexvolt/core/services/directions_service.dart';
 import 'package:nexvolt/core/services/firestore_service.dart';
 import 'package:nexvolt/core/services/local_auth_service.dart';
 import 'package:nexvolt/core/services/location_service.dart';
+import 'package:nexvolt/core/services/session_timeout_service.dart';
 import 'package:nexvolt/models/trip_plan_model.dart';
 
 void main() {
@@ -280,5 +281,57 @@ void main() {
         expect(await repo.watchTripPlans().first, isEmpty);
       },
     );
+  });
+
+  group('SessionTimeoutService', () {
+    test('defaults to 15-minute timeout and expires after inactivity', () async {
+      final defaultService = SessionTimeoutService();
+      expect(defaultService.timeout, const Duration(minutes: 15));
+      defaultService.dispose();
+
+      var expired = false;
+      final service = SessionTimeoutService(
+        timeout: const Duration(milliseconds: 40),
+        onSessionExpired: () => expired = true,
+      );
+
+      service.startSession();
+      expect(service.isActive, isTrue);
+
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+      service.recordActivity();
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+      expect(expired, isFalse);
+
+      await Future<void>.delayed(const Duration(milliseconds: 35));
+      expect(expired, isTrue);
+      expect(service.isActive, isFalse);
+      service.dispose();
+    });
+
+    test('endSession cancels pending timeout and checkExpiration handles sleep', () {
+      var now = DateTime(2026, 12, 29, 10, 0);
+      var expiredCount = 0;
+      final service = SessionTimeoutService(
+        timeout: const Duration(minutes: 15),
+        clock: () => now,
+        onSessionExpired: () => expiredCount++,
+      );
+
+      service.startSession();
+      now = now.add(const Duration(minutes: 14));
+      service.checkExpiration();
+      expect(expiredCount, 0);
+
+      now = now.add(const Duration(minutes: 2));
+      service.checkExpiration();
+      expect(expiredCount, 1);
+      expect(service.isActive, isFalse);
+
+      service.startSession();
+      service.endSession();
+      expect(service.isActive, isFalse);
+      service.dispose();
+    });
   });
 }

@@ -1,4 +1,6 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_strings.dart';
@@ -6,8 +8,8 @@ import '../../core/services/local_auth_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/text_styles.dart';
 import '../../widgets/glass_components.dart';
-import 'auth_check_screen.dart';
-import 'register_page.dart';
+import '../../widgets/google_sign_in_button.dart';
+import '../../widgets/shad_feedback.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -21,6 +23,7 @@ class _LoginPageState extends State<LoginPage> {
   final TextEditingController passwordController = TextEditingController();
 
   bool _isLoading = false;
+  bool _isGoogleLoading = false;
   bool _obscurePassword = true;
 
   @override
@@ -35,9 +38,11 @@ class _LoginPageState extends State<LoginPage> {
 
     if (emailController.text.trim().isEmpty ||
         passwordController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(
+      ShadToast.show(
         context,
-      ).showSnackBar(SnackBar(content: Text(s.loginErrorEmpty)));
+        title: s.loginErrorEmpty,
+        variant: ShadVariant.warning,
+      );
       return;
     }
 
@@ -49,35 +54,68 @@ class _LoginPageState extends State<LoginPage> {
         password: passwordController.text.trim(),
       );
       if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const AuthCheckScreen()),
-      );
+      context.go('/auth-check');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(_loginErrorMessage(e, s)),
-          backgroundColor: AppColors.error,
-          duration: const Duration(seconds: 4),
-        ),
+      ShadToast.show(
+        context,
+        title: _loginErrorMessage(e, s),
+        variant: ShadVariant.destructive,
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
+  Future<void> _handleGoogleSignIn() async {
+    final s = AppStrings.of(context);
+    setState(() => _isGoogleLoading = true);
+    try {
+      await LocalAuthService.signInWithGoogle();
+      if (!mounted) return;
+      context.go('/auth-check');
+    } catch (e) {
+      if (!mounted) return;
+      ShadToast.show(
+        context,
+        title: _loginErrorMessage(e, s),
+        variant: ShadVariant.destructive,
+      );
+    } finally {
+      if (mounted) setState(() => _isGoogleLoading = false);
+    }
+  }
+
   String _loginErrorMessage(Object error, AppStrings s) {
+    if (error is FirebaseAuthException) {
+      switch (error.code) {
+        case 'user-not-found':
+        case 'wrong-password':
+        case 'invalid-credential':
+          return 'Invalid email or password.';
+        case 'invalid-email':
+          return 'Please enter a valid email address.';
+        case 'user-disabled':
+          return 'This account has been disabled.';
+        case 'too-many-requests':
+          return 'Too many attempts. Please try again later.';
+        case 'network-request-failed':
+          return 'Network error. Check your internet connection.';
+        case 'popup-closed-by-user':
+          return 'Google sign-in was cancelled.';
+      }
+    }
     return s.errorUnexpected;
   }
 
   void _showForgotPassword() {
     final s = AppStrings.of(context);
     final resetCtrl = TextEditingController();
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.xl),
           side: const BorderSide(color: AppColors.border),
@@ -86,11 +124,25 @@ class _LoginPageState extends State<LoginPage> {
           s.loginResetTitle,
           style: AppTextStyles.h3(color: AppColors.white),
         ),
-        content: GlassTextField(
-          controller: resetCtrl,
-          hintText: s.loginResetHint,
-          keyboardType: TextInputType.emailAddress,
-          prefixIcon: Icons.email_outlined,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Enter your email to receive a password reset link.',
+              style: AppTextStyles.body(
+                color: AppColors.secondaryText,
+                size: 13.5,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            GlassTextField(
+              controller: resetCtrl,
+              hintText: s.loginResetHint,
+              keyboardType: TextInputType.emailAddress,
+              prefixIcon: Icons.email_outlined,
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -112,13 +164,17 @@ class _LoginPageState extends State<LoginPage> {
                   Navigator.of(dialogContext).pop();
 
                   if (!mounted) return;
-                  ScaffoldMessenger.of(
+                  ShadToast.show(
                     context,
-                  ).showSnackBar(SnackBar(content: Text(s.loginResetSuccess)));
+                    title: s.loginResetSuccess,
+                    variant: ShadVariant.success,
+                  );
                 } catch (e) {
                   if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(_loginErrorMessage(e, s))),
+                  ShadToast.show(
+                    context,
+                    title: _loginErrorMessage(e, s),
+                    variant: ShadVariant.destructive,
                   );
                 }
               }
@@ -144,6 +200,12 @@ class _LoginPageState extends State<LoginPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  GlowIconButton(
+                    icon: Icons.arrow_back_rounded,
+                    onPressed: () =>
+                        context.canPop() ? context.pop() : context.go('/welcome'),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
                   Row(
                     children: [
                       Container(
@@ -228,6 +290,29 @@ class _LoginPageState extends State<LoginPage> {
                           isLoading: _isLoading,
                           onPressed: _handleLogin,
                         ),
+                        const SizedBox(height: AppSpacing.md),
+                        Row(
+                          children: [
+                            const Expanded(child: Divider(color: AppColors.border)),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.md,
+                              ),
+                              child: Text(
+                                'or',
+                                style: AppTextStyles.caption(
+                                  color: AppColors.mutedText,
+                                ),
+                              ),
+                            ),
+                            const Expanded(child: Divider(color: AppColors.border)),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        GoogleSignInButton(
+                          isLoading: _isGoogleLoading,
+                          onPressed: _handleGoogleSignIn,
+                        ),
                       ],
                     ),
                   ),
@@ -244,12 +329,7 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                       ),
                       TextButton(
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const RegisterPage(),
-                          ),
-                        ),
+                        onPressed: () => context.push('/signup'),
                         child: Text(
                           s.loginRegisterLink,
                           style: AppTextStyles.button(color: AppColors.primary),

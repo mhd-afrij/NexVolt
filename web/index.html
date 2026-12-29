@@ -30,7 +30,18 @@
   <link rel="icon" type="image/png" href="favicon.png"/>
 
   <title>Nexvolt</title>
+  <meta name="theme-color" content="#050706">
   <link rel="manifest" href="manifest.json">
+  <style>
+    html, body {
+      background-color: #050706;
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+  </style>
   <script>
     // Deep linking support for Flutter web
     (function() {
@@ -47,7 +58,9 @@
   </script>
   <script>
     // Called by Google Maps JS when auth or key restrictions fail.
+    window.mapsAuthFailed = false;
     window.gm_authFailure = function () {
+      window.mapsAuthFailed = true;
       console.error('Google Maps authentication failed. Check key and referrer restrictions.');
     };
 
@@ -69,6 +82,54 @@
         encodeURIComponent(window.MAPS_API_KEY) +
         '&loading=async&libraries=places';
       document.head.appendChild(mapsScript);
+    })();
+  </script>
+  <script>
+    // Automatic cache-busting and Service Worker reload on every deploy.
+    (function () {
+      var RELOAD_FLAG = 'nexvolt_sw_reloaded';
+      var VERSION_KEY = 'nexvolt_build_sig';
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (sessionStorage.getItem(RELOAD_FLAG)) return;
+          sessionStorage.setItem(RELOAD_FLAG, '1');
+          window.location.reload();
+        });
+      }
+
+      async function checkForNewBuild() {
+        try {
+          var res = await fetch('version.json?ts=' + Date.now(), {
+            cache: 'no-store'
+          });
+          if (!res.ok) return;
+          var data = await res.json();
+          var nextSig = String(data.version || '') + '+' + String(data.build_number || '');
+          var prevSig = localStorage.getItem(VERSION_KEY);
+          if (prevSig && prevSig !== nextSig) {
+            localStorage.setItem(VERSION_KEY, nextSig);
+            if ('caches' in window) {
+              var keys = await caches.keys();
+              await Promise.all(keys.map(function (k) { return caches.delete(k); }));
+            }
+            if ('serviceWorker' in navigator) {
+              var regs = await navigator.serviceWorker.getRegistrations();
+              await Promise.all(regs.map(function (r) { return r.unregister(); }));
+            }
+            window.location.reload();
+            return;
+          }
+          localStorage.setItem(VERSION_KEY, nextSig);
+        } catch (_) {
+          // Ignore offline errors during version check.
+        }
+      }
+
+      checkForNewBuild();
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') checkForNewBuild();
+      });
     })();
   </script>
 </head>

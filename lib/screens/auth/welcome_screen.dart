@@ -1,13 +1,10 @@
-import 'dart:async';
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/text_styles.dart';
-import '../../widgets/glass_components.dart';
+import '../../widgets/nexvolt_energy_background.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -16,36 +13,52 @@ class WelcomeScreen extends StatefulWidget {
   State<WelcomeScreen> createState() => _WelcomeScreenState();
 }
 
-class _WelcomeScreenState extends State<WelcomeScreen> {
-  final PageController _pageController = PageController();
-  int _currentPage = 0;
-  Timer? _sliderTimer;
-
-  static const List<String> _images = [
-    'assets/register1.png',
-    'assets/register2.jpg',
-    'assets/register3.png',
-  ];
+class _WelcomeScreenState extends State<WelcomeScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _arcProgress;
+  late final Animation<double> _contentOpacity;
+  late final Animation<Offset> _contentSlide;
 
   @override
   void initState() {
     super.initState();
-    _sliderTimer = Timer.periodic(const Duration(seconds: 4), (_) {
-      if (!mounted || !_pageController.hasClients) return;
-      final next = (_currentPage + 1) % _images.length;
-      _pageController.animateToPage(
-        next,
-        duration: const Duration(milliseconds: 500),
-        curve: Curves.easeOutCubic,
-      );
-      setState(() => _currentPage = next);
-    });
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 950),
+    );
+    _arcProgress = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.0, 0.85, curve: Curves.easeOutCubic),
+    );
+    _contentOpacity = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.15, 0.75, curve: Curves.easeOut),
+    );
+    _contentSlide = Tween<Offset>(
+      begin: const Offset(0, 0.04),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: const Interval(0.15, 0.85, curve: Curves.easeOutCubic),
+      ),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1.0;
+    } else if (!_controller.isAnimating && _controller.value == 0.0) {
+      _controller.forward();
+    }
   }
 
   @override
   void dispose() {
-    _sliderTimer?.cancel();
-    _pageController.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
@@ -55,144 +68,235 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       backgroundColor: AppColors.background,
       body: Stack(
         children: [
-          PageView.builder(
-            controller: _pageController,
-            itemCount: _images.length,
-            onPageChanged: (index) => setState(() => _currentPage = index),
-            itemBuilder: (context, index) {
-              return Image.asset(
-                _images[index],
-                fit: BoxFit.cover,
-                width: double.infinity,
-                height: double.infinity,
-              );
-            },
-          ),
-          // Dark automotive scrim for crisp contrast
+          // Reusable layered EV energy background (isolated via RepaintBoundary)
           Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    AppColors.background.withValues(alpha: 0.35),
-                    AppColors.background.withValues(alpha: 0.88),
-                  ],
-                ),
-              ),
+            child: AnimatedBuilder(
+              animation: _arcProgress,
+              builder: (context, _) {
+                return NexVoltEnergyBackground(
+                  entranceProgress: _arcProgress.value,
+                );
+              },
             ),
           ),
           SafeArea(
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.lg,
-                    vertical: AppSpacing.md,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xl,
+                vertical: AppSpacing.lg,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Minimal brand header
+                  Row(
                     children: [
                       Container(
-                        width: 34,
-                        height: 34,
+                        width: 30,
+                        height: 30,
                         decoration: BoxDecoration(
-                          color: AppColors.primary.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: AppColors.primary.withValues(alpha: 0.4),
+                            color: AppColors.primary.withValues(alpha: 0.45),
                           ),
                         ),
                         child: const Icon(
                           Icons.bolt_rounded,
                           color: AppColors.primary,
-                          size: 20,
+                          size: 18,
                         ),
                       ),
-                      Row(
-                        children: List.generate(_images.length, (i) {
-                          final active = i == _currentPage;
-                          return AnimatedContainer(
-                            duration: const Duration(milliseconds: 250),
-                            margin: const EdgeInsets.only(left: 6),
-                            height: 6,
-                            width: active ? 20 : 6,
-                            decoration: BoxDecoration(
-                              color: active
-                                  ? AppColors.primary
-                                  : AppColors.white.withValues(alpha: 0.35),
-                              borderRadius: BorderRadius.circular(AppRadius.pill),
-                            ),
-                          );
-                        }),
+                      const SizedBox(width: 10),
+                      Text(
+                        'NexVolt',
+                        style: AppTextStyles.h3(color: AppColors.white).copyWith(
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                        ),
                       ),
                     ],
                   ),
-                ),
-                const Spacer(),
-                Padding(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadius.xl),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(AppSpacing.xl),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface.withValues(alpha: 0.84),
-                          borderRadius: BorderRadius.circular(AppRadius.xl),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'NexVolt',
-                              style: AppTextStyles.display(
-                                color: AppColors.white,
-                              ),
+
+                  const Spacer(),
+
+                  // Left-aligned editorial cockpit copy & actions
+                  FadeTransition(
+                    opacity: _contentOpacity,
+                    child: SlideTransition(
+                      position: _contentSlide,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Power every\nmile ahead.',
+                            style: AppTextStyles.display(
+                              color: AppColors.white,
+                            ).copyWith(
+                              fontSize: 38,
+                              fontWeight: FontWeight.w700,
+                              height: 1.08,
+                              letterSpacing: -1.0,
                             ),
-                            const SizedBox(height: AppSpacing.xs),
-                            Text(
-                              'Intelligent EV charging, route planning, and live station availability.',
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 340),
+                            child: Text(
+                              'Locate high-speed chargers, monitor live kW delivery, and plan every stopover from one cockpit.',
                               style: AppTextStyles.body(
                                 color: AppColors.secondaryText,
-                                size: 14,
+                                size: 15,
+                              ).copyWith(height: 1.5),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xl),
+
+                          // Hairline telemetry strip — structural, no cards
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: AppSpacing.md,
+                            ),
+                            decoration: const BoxDecoration(
+                              border: Border(
+                                top: BorderSide(color: AppColors.border),
+                                bottom: BorderSide(color: AppColors.border),
                               ),
                             ),
-                            const SizedBox(height: AppSpacing.xl),
-                            PrimaryGlowButton(
-                              label: 'Get Started',
-                              icon: Icons.arrow_forward_rounded,
-                              onPressed: () => context.go('/language'),
-                            ),
-                            const SizedBox(height: AppSpacing.md),
-                            Center(
-                              child: TextButton(
-                                onPressed: () => context.go('/login'),
-                                child: Text(
-                                  'Already have an account? Sign in',
-                                  style: AppTextStyles.body(
-                                    color: AppColors.accent,
-                                    size: 13,
+                            child: const Row(
+                              children: [
+                                Expanded(
+                                  child: _TelemetryMetric(
+                                    value: '350 kW',
+                                    label: 'Peak DC',
                                   ),
                                 ),
-                              ),
+                                _VerticalHairline(),
+                                Expanded(
+                                  child: _TelemetryMetric(
+                                    value: 'Live',
+                                    label: 'Port status',
+                                  ),
+                                ),
+                                _VerticalHairline(),
+                                Expanded(
+                                  child: _TelemetryMetric(
+                                    value: 'Smart',
+                                    label: 'Route sync',
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(height: AppSpacing.xl),
+
+                          // Primary action: Get started
+                          SizedBox(
+                            width: double.infinity,
+                            height: 54,
+                            child: FilledButton(
+                              onPressed: () => context.push('/language'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: AppColors.background,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                textStyle: AppTextStyles.button(
+                                  color: AppColors.background,
+                                ).copyWith(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              child: const Text('Get started'),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.sm + 4),
+
+                          // Secondary action: Sign in
+                          SizedBox(
+                            width: double.infinity,
+                            height: 52,
+                            child: OutlinedButton(
+                              onPressed: () => context.push('/login'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.white,
+                                backgroundColor:
+                                    AppColors.surface.withValues(alpha: 0.55),
+                                side: const BorderSide(color: AppColors.border),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                textStyle: AppTextStyles.button(
+                                  color: AppColors.white,
+                                ).copyWith(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              child: const Text('Sign in'),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _TelemetryMetric extends StatelessWidget {
+  const _TelemetryMetric({
+    required this.value,
+    required this.label,
+  });
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          style: AppTextStyles.h3(color: AppColors.white).copyWith(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: AppTextStyles.caption(color: AppColors.mutedText).copyWith(
+            fontSize: 12,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _VerticalHairline extends StatelessWidget {
+  const _VerticalHairline();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 1,
+      height: 28,
+      margin: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+      color: AppColors.border,
     );
   }
 }

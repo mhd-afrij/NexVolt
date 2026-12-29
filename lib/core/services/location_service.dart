@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:http/http.dart' as http;
+
 import 'directions_service.dart';
 
 class GeocodeResult {
@@ -85,17 +89,54 @@ class LocationService {
   static Future<String> readableName(double latitude, double longitude) async {
     try {
       final places = await placemarkFromCoordinates(latitude, longitude);
-      if (places.isEmpty) {
-        return '${latitude.toStringAsFixed(3)}, ${longitude.toStringAsFixed(3)}';
+      if (places.isNotEmpty) {
+        final place = places.first;
+        final city =
+            place.locality ??
+            place.subAdministrativeArea ??
+            place.administrativeArea ??
+            '';
+        final country = place.country ?? '';
+        final label = [city, country]
+            .where((part) => part.trim().isNotEmpty)
+            .join(', ');
+        if (label.isNotEmpty) return label;
       }
-      final place = places.first;
-      final city =
-          place.locality ?? place.subAdministrativeArea ?? 'Unknown City';
-      final country = place.country ?? '';
-      return '$city, $country';
     } catch (_) {
-      return '${latitude.toStringAsFixed(3)}, ${longitude.toStringAsFixed(3)}';
+      // Fall through to HTTP reverse geocoding (e.g. on Flutter Web).
     }
+
+    try {
+      final uri = Uri.https(
+        'api.bigdatacloud.net',
+        '/data/reverse-geocode-client',
+        {
+          'latitude': latitude.toString(),
+          'longitude': longitude.toString(),
+          'localityLanguage': 'en',
+        },
+      );
+      final response = await http.get(uri).timeout(const Duration(seconds: 3));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final city = (data['city'] as String?)?.trim() ?? '';
+        final locality = (data['locality'] as String?)?.trim() ?? '';
+        final region =
+            (data['principalSubdivision'] as String?)?.trim() ?? '';
+        final country = (data['countryName'] as String?)?.trim() ?? '';
+        final primary = city.isNotEmpty
+            ? city
+            : (locality.isNotEmpty ? locality : region);
+        final label = [primary, country]
+            .where((part) => part.isNotEmpty)
+            .join(', ');
+        if (label.isNotEmpty) return label;
+      }
+    } catch (_) {
+      // Network unavailable or timed out.
+    }
+
+    return 'Current location';
   }
 
   /// Fetches directions from Google Directions API.

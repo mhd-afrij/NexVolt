@@ -5,6 +5,7 @@ import '../../core/services/firestore_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../models/vehicle_model.dart';
 import '../../widgets/nexvolt_ui.dart';
+import '../../widgets/shad_feedback.dart';
 
 class GarageScreen extends StatelessWidget {
   const GarageScreen({super.key, required this.repository});
@@ -18,25 +19,34 @@ class GarageScreen extends StatelessWidget {
     final result = await showDialog<int>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF101713),
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          side: const BorderSide(color: Color(0x1FFFFFFF)),
+        ),
         title: Text('Update ${vehicle.model}'),
-        content: TextField(
+        content: GlassTextField(
           controller: controller,
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Battery % (0-100)'),
+          hintText: 'Battery % (0-100)',
+          prefixIcon: Icons.battery_charging_full_rounded,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text('Cancel'),
           ),
-          FilledButton(
+          PrimaryGlowButton(
+            label: 'Save',
+            fullWidth: false,
+            height: 40,
             onPressed: () {
               final parsed = int.tryParse(controller.text.trim());
               if (parsed != null) {
                 Navigator.of(dialogContext).pop(parsed.clamp(0, 100));
               }
             },
-            child: const Text('Save'),
           ),
         ],
       ),
@@ -47,6 +57,13 @@ class GarageScreen extends StatelessWidget {
         plate: vehicle.plate,
         batteryPercent: result,
       );
+      if (context.mounted) {
+        ShadToast.show(
+          context,
+          title: 'Battery updated to $result%',
+          variant: ShadVariant.success,
+        );
+      }
     }
   }
 

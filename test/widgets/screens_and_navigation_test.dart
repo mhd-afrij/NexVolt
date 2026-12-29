@@ -3,11 +3,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:nexvolt/app.dart';
 import 'package:nexvolt/core/services/firestore_service.dart';
+import 'package:nexvolt/core/services/local_auth_service.dart';
+import 'package:nexvolt/core/services/session_timeout_service.dart';
 import 'package:nexvolt/core/theme/app_settings_controller.dart';
 import 'package:nexvolt/routes/app_router.dart';
+import 'package:nexvolt/screens/auth/auth_check_screen.dart';
+import 'package:nexvolt/screens/auth/language_screen.dart';
 import 'package:nexvolt/screens/auth/login_page.dart';
 import 'package:nexvolt/screens/auth/otp_screen.dart';
+import 'package:nexvolt/screens/auth/register_page.dart';
 import 'package:nexvolt/screens/auth/welcome_screen.dart';
+import 'package:nexvolt/screens/vehicles/vehicle_details_add.dart';
 import 'package:nexvolt/screens/booking/booking_screen.dart';
 import 'package:nexvolt/screens/garage/garage_screen.dart';
 import 'package:nexvolt/screens/home/home_screen.dart';
@@ -18,6 +24,7 @@ import 'package:nexvolt/screens/profile/profile_screen.dart';
 import 'package:nexvolt/screens/station/map_screen.dart';
 import 'package:nexvolt/screens/station/station_list_screen.dart';
 import 'package:nexvolt/widgets/booking_card.dart';
+import 'package:nexvolt/widgets/shad_feedback.dart';
 import 'package:nexvolt/widgets/trip_card.dart';
 
 void main() {
@@ -372,5 +379,269 @@ void main() {
       await tester.pump();
       expect(find.text('Please enter the 6-digit OTP.'), findsOneWidget);
     });
+
+    testWidgets('NexvoltApp signs out and navigates to /login on session timeout', (
+      WidgetTester tester,
+    ) async {
+      await LocalAuthService.signIn(
+        email: 'driver@nexvolt.app',
+        password: 'password123',
+      );
+      expect(LocalAuthService.isSignedIn, isTrue);
+
+      final repo = AppRepository(useRemoteDb: false);
+      final sessionTimeout = SessionTimeoutService(
+        timeout: const Duration(milliseconds: 60),
+      );
+      addTearDown(() async {
+        sessionTimeout.dispose();
+        repo.dispose();
+        await LocalAuthService.signOut();
+      });
+
+      await tester.pumpWidget(
+        NexvoltApp(
+          repository: repo,
+          enableMaps: false,
+          sessionTimeoutService: sessionTimeout,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+
+      expect(LocalAuthService.isSignedIn, isFalse);
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(
+        find.text('Your session expired after 15 minutes. Please sign in again.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+      'Get started -> Language -> Signup and Sign in -> Login GoRouter flows work',
+      (WidgetTester tester) async {
+        final repo = AppRepository(useRemoteDb: false);
+        await LocalAuthService.signOut();
+        final router = AppRouter.createRouter(
+          repository: repo,
+          enableMaps: false,
+          isSignedInOverride: () => LocalAuthService.isSignedIn,
+          refreshListenable: LocalAuthService.authStateNotifier,
+        );
+        addTearDown(() async {
+          router.dispose();
+          repo.dispose();
+          await LocalAuthService.signOut();
+        });
+
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        router.go('/welcome');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(WelcomeScreen), findsOneWidget);
+
+        // Path A: Get started -> Language -> Signup
+        await tester.tap(find.text('Get started'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(LanguageScreen), findsOneWidget);
+
+        await tester.tap(find.text('Continue'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(RegisterPage), findsOneWidget);
+
+        // Back navigation returns to LanguageScreen -> WelcomeScreen
+        await tester.tap(
+          find.descendant(
+            of: find.byType(RegisterPage),
+            matching: find.byIcon(Icons.arrow_back_rounded),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(LanguageScreen), findsOneWidget);
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(LanguageScreen),
+            matching: find.byIcon(Icons.arrow_back_rounded),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(WelcomeScreen), findsOneWidget);
+
+        // Path B: Sign in -> Login -> AuthCheck -> VehicleDetailsAddScreen
+        await tester.tap(find.text('Sign in'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(LoginPage), findsOneWidget);
+
+        await LocalAuthService.signIn(
+          email: 'newdriver@nexvolt.app',
+          password: 'password123',
+        );
+        router.go('/auth-check');
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.byType(VehicleDetailsAddScreen), findsOneWidget);
+
+        // Returning user with vehicle goes straight to HomeScreen
+        LocalAuthService.markHasVehicle(true);
+        router.go('/auth-check');
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.byType(HomeScreen), findsOneWidget);
+
+        // Signed-in user visiting /login redirects to /auth-check -> /home
+        router.go('/login');
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.byType(HomeScreen), findsAtLeastNWidgets(1));
+        expect(router.routerDelegate.currentConfiguration.uri.path, '/home');
+      },
+    );
+
+    testWidgets(
+      'SplashScreen routes registered user with vehicle directly to /home',
+      (WidgetTester tester) async {
+        final repo = AppRepository(useRemoteDb: false);
+        await LocalAuthService.signIn(
+          email: 'registered@nexvolt.app',
+          password: 'password123',
+        );
+        LocalAuthService.markHasVehicle(true);
+
+        final router = AppRouter.createRouter(
+          repository: repo,
+          enableMaps: false,
+          isSignedInOverride: () => LocalAuthService.isSignedIn,
+          refreshListenable: LocalAuthService.authStateNotifier,
+        );
+        addTearDown(() async {
+          router.dispose();
+          repo.dispose();
+          await LocalAuthService.signOut();
+        });
+
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 1900));
+        await tester.pump();
+
+        expect(router.routerDelegate.currentConfiguration.uri.path, '/home');
+        expect(find.byType(HomeScreen), findsAtLeastNWidgets(1));
+      },
+    );
+
+    testWidgets(
+      'HomeScreen reflects shared repository vehicle, user greeting, and offline map fallback',
+      (WidgetTester tester) async {
+        final repo = AppRepository(useRemoteDb: false);
+        await LocalAuthService.signIn(
+          email: 'afrij@nexvolt.app',
+          password: 'password123',
+        );
+        await repo.addVehicle(
+          model: 'BYD Atto 3',
+          plate: 'Car',
+          batteryPercent: 0,
+          batteryVoltage: '400V',
+          connectorType: 'Type 2 / CCS',
+        );
+        final router = AppRouter.createRouter(
+          repository: repo,
+          enableMaps: false,
+          isSignedInOverride: () => LocalAuthService.isSignedIn,
+          refreshListenable: LocalAuthService.authStateNotifier,
+        );
+        addTearDown(() async {
+          router.dispose();
+          repo.dispose();
+          await LocalAuthService.signOut();
+        });
+
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        router.go('/home');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(find.text('afrij'), findsOneWidget);
+        expect(find.text('BYD Atto 3'), findsOneWidget);
+        expect(find.text('No Vehicle'), findsNothing);
+        expect(find.text('Battery: 0%'), findsNothing);
+        expect(find.text('Tap to open station explorer'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'ShadToast, ShadAlert, ShadAlertDialog, and ShadVerifiedBadge render cleanly',
+      (WidgetTester tester) async {
+        var confirmed = false;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+              child: Scaffold(
+                body: Builder(
+                  builder: (context) => Column(
+                    children: [
+                      const ShadAlert(
+                        title: 'Connection warning',
+                        description: 'Offline cache active',
+                        variant: ShadVariant.warning,
+                      ),
+                      const ShadVerifiedBadge(label: 'Verified'),
+                      ElevatedButton(
+                        onPressed: () => ShadToast.show(
+                          context,
+                          title: 'Saved changes',
+                          description: 'Synced to cloud',
+                          variant: ShadVariant.success,
+                        ),
+                        child: const Text('Show Toast'),
+                      ),
+                      ElevatedButton(
+                        onPressed: () => ShadAlertDialog.show<void>(
+                          context,
+                          title: 'Confirm Reset',
+                          description: 'Clear cached session?',
+                          confirmLabel: 'Confirm',
+                          destructive: true,
+                          onConfirm: () => confirmed = true,
+                        ),
+                        child: const Text('Show Dialog'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('Connection warning'), findsOneWidget);
+        expect(find.text('Verified'), findsOneWidget);
+
+        await tester.tap(find.text('Show Toast'));
+        await tester.pump();
+        expect(find.text('Saved changes'), findsOneWidget);
+        expect(find.text('Synced to cloud'), findsOneWidget);
+
+        await tester.tap(find.text('Show Dialog'));
+        await tester.pumpAndSettle();
+        expect(find.text('Confirm Reset'), findsOneWidget);
+
+        await tester.tap(find.text('Confirm'));
+        await tester.pumpAndSettle();
+        expect(confirmed, isTrue);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
