@@ -5,8 +5,6 @@ import '../../core/constants/app_colors.dart';
 import '../../core/services/local_auth_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/text_styles.dart';
-import '../vehicles/vehicle_details_add.dart';
-import 'login_page.dart';
 
 class AuthCheckScreen extends StatefulWidget {
   const AuthCheckScreen({super.key});
@@ -19,7 +17,7 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
   @override
   void initState() {
     super.initState();
-    _checkUser();
+    Future.microtask(_checkUser);
   }
 
   Future<void> _checkUser() async {
@@ -27,10 +25,7 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
     if (!mounted) return;
 
     if (userId == null) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const LoginPage()),
-      );
+      context.go('/login');
       return;
     }
 
@@ -40,12 +35,7 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
     if (hasVehicle) {
       context.go('/home');
     } else {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => VehicleDetailsAddScreen(userId: userId),
-        ),
-      );
+      context.go('/vehicle-setup');
     }
   }
 

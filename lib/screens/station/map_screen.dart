@@ -11,6 +11,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/services/firestore_service.dart';
 import '../../core/services/location_service.dart';
 import '../../models/station_model.dart';
+import '../../widgets/shad_feedback.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({
@@ -140,8 +141,10 @@ class _MapScreenState extends State<MapScreen> {
 
     if (geocoded == null) {
       setState(() => _isSearching = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Location not found. Try another query.')),
+      ShadToast.show(
+        context,
+        title: 'Location not found. Try another query.',
+        variant: ShadVariant.warning,
       );
       return;
     }

@@ -5,6 +5,7 @@ import '../../core/services/local_auth_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/text_styles.dart';
 import '../../widgets/glass_components.dart';
+import '../../widgets/shad_feedback.dart';
 import '../vehicles/vehicle_details_add.dart';
 
 class OtpScreen extends StatefulWidget {
@@ -46,8 +47,10 @@ class _OtpScreenState extends State<OtpScreen> {
   Future<void> verifyOTP() async {
     final code = _otpController.text.trim();
     if (code.length < 6) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter the 6-digit OTP.')),
+      ShadToast.show(
+        context,
+        title: 'Please enter the 6-digit OTP.',
+        variant: ShadVariant.warning,
       );
       return;
     }
@@ -69,8 +72,10 @@ class _OtpScreenState extends State<OtpScreen> {
           LocalAuthService.currentUserId ??
           'user-${DateTime.now().millisecondsSinceEpoch}';
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Phone number verified successfully!')),
+      ShadToast.show(
+        context,
+        title: 'Phone number verified successfully!',
+        variant: ShadVariant.success,
       );
 
       Navigator.pushReplacement(
@@ -82,9 +87,11 @@ class _OtpScreenState extends State<OtpScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => isLoading = false);
-      ScaffoldMessenger.of(
+      ShadToast.show(
         context,
-      ).showSnackBar(SnackBar(content: Text('Failed to verify OTP: $e')));
+        title: 'Failed to verify OTP: $e',
+        variant: ShadVariant.destructive,
+      );
     }
   }
 
@@ -102,15 +109,19 @@ class _OtpScreenState extends State<OtpScreen> {
         if (nextId.isNotEmpty) _verificationId = nextId;
         isResending = false;
       });
-      ScaffoldMessenger.of(
+      ShadToast.show(
         context,
-      ).showSnackBar(const SnackBar(content: Text('A new OTP has been sent.')));
+        title: 'A new OTP has been sent.',
+        variant: ShadVariant.info,
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() => isResending = false);
-      ScaffoldMessenger.of(
+      ShadToast.show(
         context,
-      ).showSnackBar(SnackBar(content: Text('Failed to resend OTP: $e')));
+        title: 'Failed to resend OTP: $e',
+        variant: ShadVariant.destructive,
+      );
     }
   }
 

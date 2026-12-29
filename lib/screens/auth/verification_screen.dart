@@ -5,6 +5,7 @@ import '../../core/services/local_auth_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/text_styles.dart';
 import '../../widgets/glass_components.dart';
+import '../../widgets/shad_feedback.dart';
 import 'auth_check_screen.dart';
 import 'otp_screen.dart';
 
@@ -78,9 +79,11 @@ class _VerificationScreenState extends State<VerificationScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => isLoading = false);
-      ScaffoldMessenger.of(
+      ShadToast.show(
         context,
-      ).showSnackBar(SnackBar(content: Text('Failed to send OTP: $e')));
+        title: 'Failed to send OTP: $e',
+        variant: ShadVariant.destructive,
+      );
     }
   }
 

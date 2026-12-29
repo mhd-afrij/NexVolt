@@ -6,6 +6,7 @@ import '../../core/services/firestore_service.dart';
 import '../../core/services/location_service.dart';
 import '../../core/services/weather_service.dart';
 import '../../models/weather_snapshot.dart';
+import '../../widgets/shad_feedback.dart';
 
 class WeatherScreen extends StatefulWidget {
   const WeatherScreen({
@@ -110,9 +111,11 @@ class _WeatherScreenState extends State<WeatherScreen> {
     if (result == null) {
       if (!mounted) return;
       setState(() => _loading = false);
-      ScaffoldMessenger.of(
+      ShadToast.show(
         context,
-      ).showSnackBar(const SnackBar(content: Text('Address lookup failed.')));
+        title: 'Address lookup failed.',
+        variant: ShadVariant.destructive,
+      );
       return;
     }
 

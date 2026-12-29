@@ -1,5 +1,9 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+
 import '../../models/booking_model.dart';
 import '../../models/charging_session_model.dart';
 import '../../models/station_model.dart';
@@ -7,7 +11,14 @@ import '../../models/trip_plan_model.dart';
 import '../../models/vehicle_model.dart';
 
 class AppRepository {
-  AppRepository({bool useRemoteDb = false});
+  AppRepository({bool useRemoteDb = false}) : _useRemoteDb = useRemoteDb;
+
+  final bool _useRemoteDb;
+
+  String? get _activeUid {
+    if (!_useRemoteDb || Firebase.apps.isEmpty) return null;
+    return FirebaseAuth.instance.currentUser?.uid;
+  }
 
   Map<String, dynamic> _profile = const <String, dynamic>{};
   List<VehicleModel> _vehicles = [];
@@ -86,6 +97,42 @@ class AppRepository {
 
   Future<void> seedDefaults() async {
     if (_isDisposed) return;
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        final vehiclesSnap = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('vehicles')
+            .get();
+        if (vehiclesSnap.docs.isNotEmpty) {
+          _vehicles = vehiclesSnap.docs
+              .map((doc) => VehicleModel.fromMap(doc.data()))
+              .toList(growable: false);
+        }
+        final userDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .get();
+        if (userDoc.exists && userDoc.data() != null) {
+          _profile = Map<String, dynamic>.from(userDoc.data()!);
+        } else {
+          final fbUser = FirebaseAuth.instance.currentUser;
+          if (fbUser != null) {
+            final parsed = _splitName(fbUser.displayName ?? '');
+            _profile = {
+              'name': fbUser.displayName ?? '',
+              'firstName': parsed.firstName,
+              'lastName': parsed.lastName,
+              'email': fbUser.email ?? '',
+              'homeCity': '',
+            };
+          }
+        }
+      } catch (_) {
+        // Fall back to cached/local state on network or permission error.
+      }
+    }
     _emit(_profileController, _profile);
     _emit(_vehiclesController, _vehicles);
     _emit(_stationsController, _stations);
@@ -157,6 +204,22 @@ class AppRepository {
       'email': email,
       'homeCity': homeCity,
     };
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance.collection('users').doc(uid).set({
+          'uid': uid,
+          'name': name,
+          'firstName': parsed.firstName,
+          'lastName': parsed.lastName,
+          'email': email,
+          'homeCity': homeCity,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      } catch (_) {
+        // Keep local cache updated even if Firestore write fails offline.
+      }
+    }
     _emit(_profileController, _profile);
   }
 
@@ -204,14 +267,44 @@ class AppRepository {
     String? connectorType,
   }) async {
     if (_isDisposed) return;
+    final resolvedVoltage = batteryVoltage ?? battery ?? '';
+    final resolvedConnector = connectorType ?? connector ?? '';
+    final resolvedBrand = (company?.trim().isNotEmpty == true)
+        ? company!.trim()
+        : model.trim().split(RegExp(r'\s+')).first;
+
     final next = VehicleModel(
       model: model,
       plate: plate,
       batteryPercent: batteryPercent,
-      batteryVoltage: batteryVoltage ?? battery ?? '',
-      connectorType: connectorType ?? connector ?? '',
+      batteryVoltage: resolvedVoltage,
+      connectorType: resolvedConnector,
     );
-    _vehicles = [next, ..._vehicles];
+
+    final uid = _activeUid ?? userId;
+    if (_useRemoteDb && Firebase.apps.isNotEmpty && uid != null) {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('vehicles')
+          .doc('primary')
+          .set({
+            'uid': uid,
+            'vehicle': vehicle ?? model,
+            'vehicleType': vehicleType ?? plate,
+            'brand': resolvedBrand,
+            'model': model,
+            'plate': plate,
+            'batteryPercent': batteryPercent,
+            'batteryVoltage': resolvedVoltage,
+            'connectorType': resolvedConnector,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+    }
+
+    // Update existing profile in-place rather than creating duplicate entries.
+    final remaining = _vehicles.where((v) => v.model != model).toList();
+    _vehicles = [next, ...remaining];
     _emit(_vehiclesController, _vehicles);
   }
 

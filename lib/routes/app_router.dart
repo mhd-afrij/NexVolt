@@ -29,8 +29,10 @@ import '../screens/station/reserve_slot_screen.dart';
 import '../screens/station/station_details_screen.dart';
 import '../screens/station/station_list_screen.dart';
 import '../screens/splash/splash_screen.dart';
+import '../screens/vehicles/vehicle_details_add.dart';
 import '../core/config/app_config.dart';
 import '../core/services/firestore_service.dart';
+import '../core/services/local_auth_service.dart';
 
 class AppRouter {
   AppRouter._();
@@ -56,6 +58,7 @@ class AppRouter {
     String? startupWarning,
     bool enableMaps = true,
     bool Function()? isSignedInOverride,
+    Listenable? refreshListenable,
   }) {
     final authChecker = isSignedInOverride;
 
@@ -63,11 +66,16 @@ class AppRouter {
       navigatorKey: _rootNavigatorKey,
       initialLocation: '/',
       debugLogDiagnostics: kDebugMode,
+      refreshListenable: refreshListenable,
       redirect: (context, state) {
         if (authChecker == null) return null;
         final location = state.matchedLocation;
-        if (!authChecker() && !_publicRoutes.contains(location)) {
+        final signedIn = authChecker();
+        if (!signedIn && !_publicRoutes.contains(location)) {
           return '/login';
+        }
+        if (signedIn && (location == '/login' || location == '/signup')) {
+          return '/auth-check';
         }
         return null;
       },
@@ -101,12 +109,20 @@ class AppRouter {
         GoRoute(
           path: '/signup',
           name: 'signup',
-          builder: (context, state) => const RegisterPage(),
+          builder: (context, state) => RegisterPage(repository: repository),
         ),
         GoRoute(
           path: '/otp',
           name: 'otp',
           builder: (context, state) => const VerificationScreen(),
+        ),
+        GoRoute(
+          path: '/vehicle-setup',
+          name: 'vehicleSetup',
+          builder: (context, state) => VehicleDetailsAddScreen(
+            userId: LocalAuthService.currentUserId ?? '',
+            repository: repository,
+          ),
         ),
 
         // Main app shell with bottom navigation

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -18,6 +19,7 @@ class _SplashScreenState extends State<SplashScreen>
   static const int _totalMs = 1500;
 
   late final AnimationController _controller;
+  Timer? _navigationTimer;
 
   late final Animation<double> _outerRingOpacity;
   late final Animation<double> _arcProgress;
@@ -136,20 +138,36 @@ class _SplashScreenState extends State<SplashScreen>
     );
 
     _controller.forward();
+    _resolveAndNavigate();
+  }
 
-    final isSignedIn = LocalAuthService.isSignedIn;
-    Future.delayed(Duration(milliseconds: isSignedIn ? 1800 : 4000), () {
-      if (!mounted) return;
-      if (isSignedIn) {
-        context.go('/auth-check');
-      } else {
-        context.go('/welcome');
-      }
-    });
+  Future<void> _resolveAndNavigate() async {
+    final stopwatch = Stopwatch()..start();
+    final bool isSignedIn = await LocalAuthService.restoreSession();
+    final bool hasVehicle =
+        isSignedIn ? await LocalAuthService.hasVehicle() : false;
+
+    final targetMs = isSignedIn ? 1800 : 4000;
+    final remainingMs = (targetMs - stopwatch.elapsedMilliseconds).clamp(
+      0,
+      targetMs,
+    );
+    _navigationTimer = Timer(
+      Duration(milliseconds: remainingMs),
+      () {
+        if (!mounted) return;
+        if (isSignedIn) {
+          context.go(hasVehicle ? '/home' : '/vehicle-setup');
+        } else {
+          context.go('/welcome');
+        }
+      },
+    );
   }
 
   @override
   void dispose() {
+    _navigationTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }

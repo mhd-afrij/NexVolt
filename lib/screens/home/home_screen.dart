@@ -7,7 +7,9 @@ import '../../core/constants/app_colors.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/services/weather_service.dart';
 import '../../core/services/firestore_service.dart';
+import '../../core/services/local_auth_service.dart';
 import '../../core/services/location_service.dart';
+import '../../core/services/map_availability.dart';
 import '../../models/station_model.dart';
 import '../../models/vehicle_model.dart';
 import '../../models/weather_snapshot.dart';
@@ -16,6 +18,7 @@ import '../station/station_list_screen.dart';
 import '../planner/trip_planner_screen.dart';
 import '../profile/profile_screen.dart';
 import '../../widgets/nexvolt_ui.dart';
+import '../../widgets/shad_feedback.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -252,7 +255,15 @@ class _DashboardScreenState extends State<_DashboardScreen> {
       return displayName;
     }
 
-    final email = (profile['email'] as String?)?.trim();
+    final authUser = LocalAuthService.currentUser;
+    final authName = authUser?.displayName?.trim();
+    if (authName != null &&
+        authName.isNotEmpty &&
+        authName.toLowerCase() != 'null') {
+      return authName;
+    }
+
+    final email = (profile['email'] as String?)?.trim() ?? authUser?.email?.trim();
     if (email != null && email.contains('@')) {
       final localPart = email.split('@').first.trim();
       if (localPart.isNotEmpty && localPart.toLowerCase() != 'null') {
@@ -316,6 +327,26 @@ class _DashboardScreenState extends State<_DashboardScreen> {
     return AppColors.batteryHigh;
   }
 
+  String _vehicleImageAsset(VehicleModel vehicle) {
+    final modelLower = vehicle.model.toLowerCase();
+    final plateLower = vehicle.plate.toLowerCase();
+    if (plateLower.contains('bike') ||
+        modelLower.contains('ather') ||
+        modelLower.contains('ola') ||
+        modelLower.contains('iqube')) {
+      return 'assets/vehicles/ev_scooter.jpg';
+    }
+    if (modelLower.contains('atto') ||
+        modelLower.contains('zs') ||
+        modelLower.contains('nexon')) {
+      return 'assets/vehicles/ev_suv.jpg';
+    }
+    if (modelLower.contains('leaf') || modelLower.contains('kona')) {
+      return 'assets/vehicles/ev_hatchback.jpg';
+    }
+    return 'assets/vehicles/ev_sedan.jpg';
+  }
+
   @override
   Widget build(BuildContext context) {
     void openMapExplorer() {
@@ -334,25 +365,12 @@ class _DashboardScreenState extends State<_DashboardScreen> {
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
         children: [
           if (widget.startupWarning != null)
-            Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.warning.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.warning),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.info_outline, color: AppColors.warning),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      widget.startupWarning!,
-                      style: const TextStyle(color: AppColors.textPrimary),
-                    ),
-                  ),
-                ],
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: ShadAlert(
+                title: 'Local Mode Active',
+                description: widget.startupWarning,
+                variant: ShadVariant.warning,
               ),
             ),
           StreamBuilder<Map<String, dynamic>>(
@@ -463,10 +481,24 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              vehicle.model,
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    vehicle.model,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                                if (snapshot.data?.isNotEmpty == true) ...[
+                                  const SizedBox(width: 8),
+                                  const ShadVerifiedBadge(label: 'Verified'),
+                                ],
+                              ],
                             ),
                             const SizedBox(height: 4),
                             Text(
@@ -491,51 +523,72 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                               ),
                             ],
                             const SizedBox(height: 8),
-                            Text(
-                              'Battery: ${vehicle.batteryPercent}%',
-                              style: const TextStyle(
-                                color: AppColors.textPrimary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(999),
-                              child: LinearProgressIndicator(
-                                value: (vehicle.batteryPercent / 100).clamp(
-                                  0.0,
-                                  1.0,
-                                ),
-                                minHeight: 9,
-                                backgroundColor:
-                                    AppColors.cardBackgroundElevated,
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  _batteryColor(vehicle.batteryPercent),
+                            if (vehicle.batteryPercent > 0) ...[
+                              Text(
+                                'Battery: ${vehicle.batteryPercent}%',
+                                style: const TextStyle(
+                                  color: AppColors.textPrimary,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
-                            ),
+                              const SizedBox(height: 8),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: LinearProgressIndicator(
+                                  value: (vehicle.batteryPercent / 100).clamp(
+                                    0.0,
+                                    1.0,
+                                  ),
+                                  minHeight: 9,
+                                  backgroundColor:
+                                      AppColors.cardBackgroundElevated,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    _batteryColor(vehicle.batteryPercent),
+                                  ),
+                                ),
+                              ),
+                            ] else
+                              Text(
+                                snapshot.data?.isNotEmpty == true
+                                    ? 'Ready to charge'
+                                    : 'Tap to add your EV',
+                                style: const TextStyle(
+                                  color: Color(0xFF00E58A),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                           ],
                         ),
                       ),
+                      const SizedBox(width: 12),
                       Container(
-                        width: 104,
-                        height: 72,
+                        width: 108,
+                        height: 76,
+                        clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
-                          ),
+                          color: AppColors.surface,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: AppColors.primary,
+                            color: AppColors.primary.withValues(alpha: 0.45),
                             width: 1.2,
                           ),
                         ),
-                        alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.electric_car,
-                          size: 34,
-                          color: AppColors.primary,
-                        ),
+                        child: snapshot.data?.isNotEmpty == true
+                            ? Image.asset(
+                                _vehicleImageAsset(vehicle),
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => const Icon(
+                                  Icons.electric_car,
+                                  size: 34,
+                                  color: AppColors.primary,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.electric_car,
+                                size: 34,
+                                color: AppColors.primary,
+                              ),
                       ),
                     ],
                   );
@@ -556,11 +609,9 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                     },
                   ),
                   child: _CardBox(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF1E293B), Color(0xFF172436)],
-                    ),
+                    backgroundColor: const Color(0xFF101713),
+                    borderColor: const Color(0xFF00E58A).withValues(alpha: 0.28),
+                    glowColor: const Color(0xFF00E58A).withValues(alpha: 0.12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -569,7 +620,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                             const Icon(
                               Icons.location_on,
                               size: 18,
-                              color: AppColors.primary,
+                              color: Color(0xFF00E58A),
                             ),
                             const SizedBox(width: 6),
                             Expanded(
@@ -578,7 +629,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  color: AppColors.textSecondary,
+                                  color: Color(0xFF929D96),
                                 ),
                               ),
                             ),
@@ -586,7 +637,14 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                         ),
                         const SizedBox(height: 10),
                         if (_loadingWeather)
-                          const CircularProgressIndicator(strokeWidth: 2)
+                          const SizedBox(
+                            height: 24,
+                            width: 24,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Color(0xFF00E58A),
+                            ),
+                          )
                         else
                           Text(
                             _weather == null
@@ -595,14 +653,18 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                             style: Theme.of(context).textTheme.headlineSmall
                                 ?.copyWith(
                                   fontWeight: FontWeight.bold,
-                                  color: AppColors.accent,
+                                  color: _weather == null
+                                      ? AppColors.white
+                                      : const Color(0xFF00E58A),
                                 ),
                           ),
                         const SizedBox(height: 6),
                         Text(
-                          _weather?.summary ?? 'Tap for real-time forecast',
+                          _weather?.summary ?? 'Tap to retry forecast',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: AppColors.textSecondary,
+                            color: Color(0xFF929D96),
                           ),
                         ),
                       ],
@@ -720,31 +782,53 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                       child: Stack(
                         children: [
                           Positioned.fill(
-                            child: widget.enableMaps
-                                ? GoogleMap(
+                            child: StreamBuilder<List<StationModel>>(
+                              stream: widget.repository.watchStations(),
+                              builder: (context, stationSnap) {
+                                final stations =
+                                    stationSnap.data ?? const <StationModel>[];
+                                if (widget.enableMaps &&
+                                    MapAvailability.isSupported) {
+                                  final markers = <Marker>{
+                                    Marker(
+                                      markerId: const MarkerId('preview-me'),
+                                      position: _currentLatLng,
+                                      infoWindow: const InfoWindow(
+                                        title: 'You are here',
+                                      ),
+                                    ),
+                                    ...stations.map(
+                                      (s) => Marker(
+                                        markerId: MarkerId('st-${s.id}'),
+                                        position: LatLng(
+                                          s.latitude,
+                                          s.longitude,
+                                        ),
+                                        infoWindow: InfoWindow(
+                                          title: s.name,
+                                          snippet:
+                                              '${s.availableSlots}/${s.totalSlots} ports',
+                                        ),
+                                      ),
+                                    ),
+                                  };
+                                  return GoogleMap(
                                     initialCameraPosition: CameraPosition(
                                       target: _currentLatLng,
                                       zoom: 13,
                                     ),
                                     myLocationButtonEnabled: false,
                                     zoomControlsEnabled: false,
-                                    markers: {
-                                      Marker(
-                                        markerId: const MarkerId('preview-me'),
-                                        position: _currentLatLng,
-                                        infoWindow: const InfoWindow(
-                                          title: 'You are here',
-                                        ),
-                                      ),
-                                    },
-                                  )
-                                : Container(
-                                    color: AppColors.weatherCard,
-                                    alignment: Alignment.center,
-                                    child: const Text(
-                                      'Map preview unavailable on web build',
-                                    ),
-                                  ),
+                                    markers: markers,
+                                  );
+                                }
+                                return _OfflineMapPlaceholder(
+                                  locationLabel: _locationLabel,
+                                  stationCount: stations.length,
+                                  onOpenExplorer: openMapExplorer,
+                                );
+                              },
+                            ),
                           ),
                           Positioned(
                             right: 12,
@@ -787,46 +871,159 @@ class _CardBox extends StatelessWidget {
     this.backgroundColor,
     this.borderColor,
     this.glowColor,
-    this.gradient,
   });
 
   final Widget child;
   final Color? backgroundColor;
   final Color? borderColor;
   final Color? glowColor;
-  final Gradient? gradient;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isLight = theme.brightness == Brightness.light;
-    final useThemeSurface = isLight && gradient == null;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: gradient == null
-            ? (useThemeSurface
-                  ? theme.cardColor
-                  : (backgroundColor ?? AppColors.cardBackground))
-            : null,
-        gradient: useThemeSurface ? null : gradient,
+        color: isLight
+            ? theme.cardColor
+            : (backgroundColor ?? AppColors.cardBackground),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: useThemeSurface
+          color: isLight
               ? theme.dividerColor
               : (borderColor ?? AppColors.cardBorder),
         ),
         boxShadow: [
           BoxShadow(
-            color: useThemeSurface
+            color: isLight
                 ? const Color(0x0F0F172A)
                 : (glowColor ?? const Color(0x4D000000)),
-            blurRadius: useThemeSurface ? 12 : 24,
-            offset: Offset(0, useThemeSurface ? 4 : 10),
+            blurRadius: isLight ? 12 : 24,
+            offset: Offset(0, isLight ? 4 : 10),
           ),
         ],
       ),
       child: child,
     );
   }
+}
+
+class _OfflineMapPlaceholder extends StatelessWidget {
+  const _OfflineMapPlaceholder({
+    required this.locationLabel,
+    required this.stationCount,
+    required this.onOpenExplorer,
+  });
+
+  final String locationLabel;
+  final int stationCount;
+  final VoidCallback onOpenExplorer;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Color(0xFF080D0A),
+        gradient: RadialGradient(
+          center: Alignment(0.25, -0.2),
+          radius: 0.95,
+          colors: [
+            Color(0xFF122319),
+            Color(0xFF080D0A),
+          ],
+        ),
+      ),
+      child: Stack(
+        children: [
+          CustomPaint(
+            painter: _RadarGridPainter(),
+            size: Size.infinite,
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF101713).withValues(alpha: 0.9),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: const Color(0xFF00E58A).withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.ev_station_rounded,
+                        size: 14,
+                        color: Color(0xFF00E58A),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        stationCount > 0
+                            ? '$stationCount nearby stations'
+                            : locationLabel.split(',').first.trim(),
+                        style: const TextStyle(
+                          color: AppColors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Tap to open station explorer',
+                  style: TextStyle(
+                    color: const Color(0xFF929D96).withValues(alpha: 0.95),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RadarGridPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gridPaint = Paint()
+      ..color = const Color(0xFF00E58A).withValues(alpha: 0.07)
+      ..strokeWidth = 1;
+    const step = 28.0;
+    for (double x = 0; x < size.width; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
+    }
+    for (double y = 0; y < size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+    final center = Offset(size.width * 0.52, size.height * 0.42);
+    final ringPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..color = const Color(0xFF00E58A).withValues(alpha: 0.14)
+      ..strokeWidth = 1.2;
+    canvas.drawCircle(center, 34, ringPaint);
+    canvas.drawCircle(center, 68, ringPaint);
+    canvas.drawCircle(
+      center,
+      5,
+      Paint()..color = const Color(0xFF00E58A),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

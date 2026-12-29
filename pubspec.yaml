@@ -56,6 +56,13 @@ flutter:
     - assets/register1.png
     - assets/register2.jpg
     - assets/register3.png
+    - assets/vehicles/ev_sedan.jpg
+    - assets/vehicles/ev_suv.jpg
+    - assets/vehicles/ev_hatchback.jpg
+    - assets/vehicles/ev_scooter.jpg
+    - assets/connectors/connector_ccs.jpg
+    - assets/connectors/connector_chademo.jpg
+    - assets/connectors/connector_portable.jpg
   
 
   # An image asset can refer to one or more resolution-specific "variants", see

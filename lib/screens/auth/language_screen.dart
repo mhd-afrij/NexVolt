@@ -38,6 +38,11 @@ class _LanguageScreenState extends State<LanguageScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              GlowIconButton(
+                icon: Icons.arrow_back_rounded,
+                onPressed: () =>
+                    context.canPop() ? context.pop() : context.go('/welcome'),
+              ),
               const SizedBox(height: AppSpacing.lg),
               Container(
                 width: 44,
@@ -117,7 +122,7 @@ class _LanguageScreenState extends State<LanguageScreen> {
               const Spacer(),
               PrimaryGlowButton(
                 label: 'Continue',
-                onPressed: () => context.go('/login'),
+                onPressed: () => context.push('/signup'),
               ),
             ],
           ),

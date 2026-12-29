@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'app.dart';
+import 'core/constants/app_colors.dart';
 import 'core/services/firestore_service.dart';
 import 'firebase_options.dart';
 
@@ -53,7 +54,7 @@ class _BootstrapAppState extends State<_BootstrapApp> {
           'Firebase initialization failed. Running in local mode.';
     }
 
-    final repository = AppRepository(useRemoteDb: false);
+    final repository = AppRepository(useRemoteDb: true);
     await repository.seedDefaults();
     _resolvedRepository = repository;
 
@@ -71,7 +72,7 @@ class _BootstrapAppState extends State<_BootstrapApp> {
         if (snapshot.connectionState != ConnectionState.done) {
           return const MaterialApp(
             debugShowCheckedModeBanner: false,
-            home: Scaffold(body: Center(child: CircularProgressIndicator())),
+            home: ColoredBox(color: AppColors.background),
           );
         }
 
