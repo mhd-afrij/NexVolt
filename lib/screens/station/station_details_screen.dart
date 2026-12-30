@@ -170,12 +170,26 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
         return;
       }
 
-      await widget.repository.updateStationAvailability(
-        stationId: station.id,
-        availableSlots: availableSlots,
-        totalSlots: totalSlots,
-        status: statusController.text.trim(),
-      );
+      try {
+        await widget.repository.updateStationAvailability(
+          stationId: station.id,
+          availableSlots: availableSlots,
+          totalSlots: totalSlots,
+          status: statusController.text.trim(),
+        );
+      } catch (e) {
+        final stillAdmin = await widget.repository.refreshAdminClaims();
+        if (!mounted) return;
+        setState(() => _isAdmin = stillAdmin);
+        ShadToast.show(
+          context,
+          title: stillAdmin
+              ? 'Unable to update station availability.'
+              : 'Admin authorization required.',
+          variant: ShadVariant.destructive,
+        );
+        return;
+      }
 
       if (!mounted) return;
       setState(() {
