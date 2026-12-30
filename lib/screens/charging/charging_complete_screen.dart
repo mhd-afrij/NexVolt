@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/data_availability.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../widgets/data_availability_badge.dart';
 import '../../widgets/nexvolt_ui.dart';
 
 class ChargingCompleteScreen extends StatelessWidget {
@@ -43,6 +45,12 @@ class ChargingCompleteScreen extends StatelessWidget {
                     'Session Finished Successfully',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  const DataAvailabilityBadge(
+                    state: DataAvailabilityState.demo,
+                    detail:
+                        'Sample receipt values — OCPP & payment gateway not connected',
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   const _SummaryRow(

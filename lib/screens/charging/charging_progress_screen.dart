@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/data_availability.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../widgets/data_availability_badge.dart';
 import '../../widgets/nexvolt_ui.dart';
 
 class ChargingProgressScreen extends StatefulWidget {
@@ -48,11 +50,17 @@ class _ChargingProgressScreenState extends State<ChargingProgressScreen> {
                         'Battery: $percentage%',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
-                      const StatusBadge(
-                        label: 'Active',
-                        color: AppColors.primary,
+                      const DataAvailabilityBadge(
+                        state: DataAvailabilityState.demo,
+                        detail:
+                            'Simulated telemetry — OCPP charger backend not connected',
                       ),
                     ],
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Simulated telemetry — OCPP charger backend not connected',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: AppSpacing.xl),
                   ChargingProgressRing(

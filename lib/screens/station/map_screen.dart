@@ -8,9 +8,11 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/data_availability.dart';
 import '../../core/services/firestore_service.dart';
 import '../../core/services/location_service.dart';
 import '../../models/station_model.dart';
+import '../../widgets/data_availability_badge.dart';
 import '../../widgets/shad_feedback.dart';
 
 class MapScreen extends StatefulWidget {
@@ -588,12 +590,23 @@ class _MapScreenState extends State<MapScreen> {
                                   ),
                                 ),
                                 alignment: Alignment.center,
-                                child: const Text(
-                                  'Map preview unavailable on this platform',
-                                  style: TextStyle(
-                                    color: AppColors.textSecondary,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: const [
+                                    DataAvailabilityBadge(
+                                      state: DataAvailabilityState.offline,
+                                      detail:
+                                          'Map tiles disabled or unavailable on this platform',
+                                    ),
+                                    SizedBox(height: 10),
+                                    Text(
+                                      'Map preview unavailable on this platform',
+                                      style: TextStyle(
+                                        color: AppColors.textSecondary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                       ),
@@ -731,6 +744,16 @@ class _MapScreenState extends State<MapScreen> {
                                 color: AppColors.textSecondary,
                               ),
                             ),
+                            if (_isNavigating) ...[
+                              const SizedBox(height: 6),
+                              DataAvailabilityBadge(
+                                state: _routeError != null
+                                    ? DataAvailabilityState.estimated
+                                    : DataAvailabilityState.live,
+                                detail: _routeError ??
+                                    'Route from Google Directions API',
+                              ),
+                            ],
                             if (_routeError != null && _isNavigating) ...[
                               const SizedBox(height: 6),
                               Text(
