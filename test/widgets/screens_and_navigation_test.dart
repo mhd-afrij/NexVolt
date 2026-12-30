@@ -7,7 +7,6 @@ import 'package:nexvolt/core/services/local_auth_service.dart';
 import 'package:nexvolt/core/services/session_timeout_service.dart';
 import 'package:nexvolt/core/theme/app_settings_controller.dart';
 import 'package:nexvolt/routes/app_router.dart';
-import 'package:nexvolt/screens/auth/auth_check_screen.dart';
 import 'package:nexvolt/screens/auth/language_screen.dart';
 import 'package:nexvolt/screens/auth/login_page.dart';
 import 'package:nexvolt/screens/auth/otp_screen.dart';
@@ -112,7 +111,7 @@ void main() {
       expect(find.text('NexVolt'), findsOneWidget);
 
       await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: Image.asset('assets/register2.jpg'))),
+        MaterialApp(home: Scaffold(body: Image.asset('assets/vehicles/ev_sedan.jpg'))),
       );
       await tester.pump();
       expect(find.byType(Image), findsOneWidget);
