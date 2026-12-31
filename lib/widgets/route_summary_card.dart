@@ -120,7 +120,8 @@ class RouteSummaryCard extends StatelessWidget {
               Expanded(
                 child: _StatTile(
                   label: 'Distance',
-                  value: '${distanceKm.toStringAsFixed(1)} km',
+                  value:
+                      '${(distanceKm.isFinite ? distanceKm : 0.0).clamp(0.0, 99999.0).toStringAsFixed(1)} km',
                   icon: Icons.route_rounded,
                   color: const Color(0xFF007AFF),
                 ),
@@ -129,7 +130,7 @@ class RouteSummaryCard extends StatelessWidget {
               Expanded(
                 child: _StatTile(
                   label: 'Est. Duration',
-                  value: _formatDuration(durationMinutes),
+                  value: _formatDuration(durationMinutes < 0 ? 0 : durationMinutes),
                   icon: Icons.access_time_rounded,
                   color: const Color(0xFFFF9500),
                 ),

@@ -32,7 +32,7 @@ class AppStrings {
 
   String get appTagline => _t(
     'EV Charging · Booking · Navigation',
-    'EV චාර්ජිං · වෙන්කරවීම · නාවිගේෂන්',
+    'EV චාර්ජිං · වෙන්කරවීම · මඟ පෙන්වීම',
     'EV சார்ஜிங் · முன்பதிவு · வழிசெலுத்தல்',
   );
 
@@ -44,7 +44,7 @@ class AppStrings {
 
   String get langSelectSubtitle => _t(
     'Choose your preferred language to continue',
-    'ඔබේ කැමති භාෂාව තෝරන්න',
+    'ඉදිරියට යාමට ඔබේ කැමති භාෂාව තෝරන්න',
     'தொடர உங்கள் விருப்பமான மொழியை தேர்ந்தெடுக்கவும்',
   );
 
@@ -82,8 +82,8 @@ class AppStrings {
 
   String get welcome2Subtitle => _t(
     'Reserve your charging slot in advance — skip the wait.',
-    'කලින් ඔබේ චාර්ජිං තව් ස්ථානය රක්ෂා කරන්න.',
-    'முன்கூட்டியே உங்கள் சார்ஜிங் இடத்தை முன்பதிவு செய்யுங்கள்.',
+    'රැඳී නොසිට කලින්ම ඔබේ චාර්ජිං වේලාව වෙන්කරවා ගන්න.',
+    'காத்திருப்பதைத் தவிர்த்து முன்கூட்டியே உங்கள் சார்ஜிங் இடத்தை முன்பதிவு செய்யுங்கள்.',
   );
 
   String get welcome3Title =>

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/vehicle_catalog.dart';
 import '../../core/services/firestore_service.dart';
 import '../../core/services/local_auth_service.dart';
 import '../../core/theme/app_tokens.dart';
@@ -25,76 +26,13 @@ class VehicleDetailsAddScreen extends StatefulWidget {
 
 class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
   int _currentStep = 0;
+  bool _saving = false;
 
   String? selectedVehicle, vehicleType, batteryVoltage, connectorType;
 
   final PageController _pageController = PageController();
 
-  final List<Map<String, String>> vehicleSpecs = const [
-    {
-      'vehicle': 'Tesla Model 3',
-      'type': 'Car',
-      'battery_voltage': '350-400V',
-      'connector': 'Type 2 / CCS',
-      'image': 'assets/vehicles/ev_sedan.jpg',
-    },
-    {
-      'vehicle': 'Nissan Leaf',
-      'type': 'Car',
-      'battery_voltage': '350V',
-      'connector': 'CHAdeMO',
-      'image': 'assets/vehicles/ev_hatchback.jpg',
-    },
-    {
-      'vehicle': 'Hyundai Kona Electric',
-      'type': 'Car',
-      'battery_voltage': '356V',
-      'connector': 'Type 2 / CCS',
-      'image': 'assets/vehicles/ev_hatchback.jpg',
-    },
-    {
-      'vehicle': 'MG ZS EV',
-      'type': 'Car',
-      'battery_voltage': '350V',
-      'connector': 'Type 2 / CCS',
-      'image': 'assets/vehicles/ev_suv.jpg',
-    },
-    {
-      'vehicle': 'BYD Atto 3',
-      'type': 'Car',
-      'battery_voltage': '400V',
-      'connector': 'Type 2 / CCS',
-      'image': 'assets/vehicles/ev_suv.jpg',
-    },
-    {
-      'vehicle': 'Tata Nexon EV',
-      'type': 'Car',
-      'battery_voltage': '300-400V',
-      'connector': 'Type 2 / CCS',
-      'image': 'assets/vehicles/ev_suv.jpg',
-    },
-    {
-      'vehicle': 'Ather 450X',
-      'type': 'Bike',
-      'battery_voltage': '51V',
-      'connector': 'Proprietary',
-      'image': 'assets/vehicles/ev_scooter.jpg',
-    },
-    {
-      'vehicle': 'Ola S1 Pro',
-      'type': 'Bike',
-      'battery_voltage': '48V',
-      'connector': 'Proprietary',
-      'image': 'assets/vehicles/ev_scooter.jpg',
-    },
-    {
-      'vehicle': 'TVS iQube',
-      'type': 'Bike',
-      'battery_voltage': '48V',
-      'connector': 'Portable Charger',
-      'image': 'assets/vehicles/ev_scooter.jpg',
-    },
-  ];
+  final List<Map<String, String>> vehicleSpecs = vehicleCatalog;
 
   List<String> get vehicleTypes =>
       vehicleSpecs.map((spec) => spec['type']!).toSet().toList()..sort();
@@ -203,9 +141,11 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
   }
 
   Future<void> saveVehicle() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+
     final activeUserId = LocalAuthService.currentUserId ?? widget.userId;
     final modelName = selectedVehicle ?? 'Unknown Vehicle';
-    final plate = vehicleType?.trim().isNotEmpty == true ? vehicleType! : '-';
     final ownsRepo = widget.repository == null;
     final repository = widget.repository ?? AppRepository(useRemoteDb: true);
 
@@ -213,7 +153,8 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
       await repository.addVehicle(
         userId: activeUserId,
         model: modelName,
-        plate: plate.isEmpty ? '-' : plate,
+        // Plate is not collected during onboarding; set it later from Edit.
+        plate: '-',
         batteryPercent: 0,
         vehicle: selectedVehicle,
         vehicleType: vehicleType,
@@ -225,6 +166,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
       LocalAuthService.markHasVehicle(true);
     } catch (_) {
       if (!mounted) return;
+      setState(() => _saving = false);
       ShadToast.show(
         context,
         title: 'Failed to save vehicle.',
@@ -238,6 +180,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
     }
 
     if (!mounted) return;
+    setState(() => _saving = false);
 
     ShadToast.show(
       context,
@@ -277,7 +220,9 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
       children: [
         Text(
           'Vehicle Type',
-          style: AppTextStyles.h3(color: AppColors.white).copyWith(fontSize: 15),
+          style: AppTextStyles.h3(
+            color: Theme.of(context).colorScheme.onSurface,
+          ).copyWith(fontSize: 15),
         ),
         const SizedBox(height: AppSpacing.sm),
         Row(
@@ -312,8 +257,9 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
           children: [
             Text(
               'Select Vehicle',
-              style: AppTextStyles.h3(color: AppColors.white)
-                  .copyWith(fontSize: 15),
+              style: AppTextStyles.h3(
+                color: Theme.of(context).colorScheme.onSurface,
+              ).copyWith(fontSize: 15),
             ),
             if (vehicleType != null)
               GestureDetector(
@@ -385,6 +331,8 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
   }
 
   Widget _step2() {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final isCar = vehicleType == 'Car';
     return ListView(
       padding: EdgeInsets.zero,
@@ -393,10 +341,10 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
         Container(
           padding: const EdgeInsets.all(AppSpacing.md),
           decoration: BoxDecoration(
-            color: AppColors.elevated.withValues(alpha: 0.7),
+            color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
             borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(
-              color: AppColors.primary.withValues(alpha: 0.35),
+              color: NexvoltColors.primary.withValues(alpha: 0.35),
             ),
           ),
           child: Row(
@@ -410,12 +358,12 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
                     _selectedVehicleImageAsset,
                     fit: BoxFit.cover,
                     errorBuilder: (_, _, _) => Container(
-                      color: AppColors.primary.withValues(alpha: 0.14),
+                      color: NexvoltColors.primary.withValues(alpha: 0.14),
                       child: Icon(
                         isCar
                             ? Icons.electric_car_rounded
                             : Icons.electric_moped_rounded,
-                        color: AppColors.primary,
+                        color: NexvoltColors.primary,
                         size: 22,
                       ),
                     ),
@@ -429,7 +377,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
                   children: [
                     Text(
                       selectedVehicle ?? (isCar ? 'Electric Car' : 'Electric Bike'),
-                      style: AppTextStyles.h3(color: AppColors.white)
+                      style: AppTextStyles.h3(color: scheme.onSurface)
                           .copyWith(fontSize: 15),
                     ),
                     Text(
@@ -437,7 +385,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
                           ? (isCar ? 'Electric Car' : 'Electric Bike')
                           : (isCar ? '4-wheel EV' : '2-wheel EV'),
                       style: AppTextStyles.caption(
-                        color: AppColors.secondaryText,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -447,7 +395,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
                 onPressed: _previousStep,
                 child: Text(
                   'Change',
-                  style: AppTextStyles.caption(color: AppColors.accent),
+                  style: AppTextStyles.caption(color: scheme.primary),
                 ),
               ),
             ],
@@ -456,7 +404,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
         const SizedBox(height: AppSpacing.lg),
         Text(
           'Battery Voltage',
-          style: AppTextStyles.h3(color: AppColors.white).copyWith(fontSize: 15),
+          style: AppTextStyles.h3(color: scheme.onSurface).copyWith(fontSize: 15),
         ),
         const SizedBox(height: AppSpacing.sm),
         GridView.builder(
@@ -482,7 +430,9 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
         const SizedBox(height: AppSpacing.lg),
         Text(
           'Connector Type',
-          style: AppTextStyles.h3(color: AppColors.white).copyWith(fontSize: 15),
+          style: AppTextStyles.h3(
+            color: Theme.of(context).colorScheme.onSurface,
+          ).copyWith(fontSize: 15),
         ),
         const SizedBox(height: AppSpacing.sm),
         ...connectorTypes.map((connector) {
@@ -501,8 +451,10 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
         const SizedBox(height: AppSpacing.md),
         Container(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-          decoration: const BoxDecoration(
-            border: Border(top: BorderSide(color: AppColors.border)),
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(color: scheme.outlineVariant),
+            ),
           ),
           child: Row(
             children: [
@@ -512,19 +464,17 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
                     : Icons.tune_rounded,
                 size: 16,
                 color: batteryVoltage != null && connectorType != null
-                    ? AppColors.primary
-                    : AppColors.mutedText,
+                    ? NexvoltColors.primary
+                    : scheme.onSurfaceVariant,
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
                   batteryVoltage != null && connectorType != null
-                      ? 'Ready: $batteryVoltage  $connectorType'
+                      ? 'Ready: $batteryVoltage · $connectorType'
                       : 'Select both battery voltage and connector to continue',
                   style: AppTextStyles.caption(
-                    color: batteryVoltage != null && connectorType != null
-                        ? AppColors.secondaryText
-                        : AppColors.mutedText,
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
               ),
@@ -553,7 +503,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(
@@ -568,6 +518,8 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
                   if (_currentStep > 0) ...[
                     GlowIconButton(
                       icon: Icons.arrow_back_rounded,
+                      tooltip: 'Previous step',
+                      size: 48,
                       onPressed: _previousStep,
                     ),
                     const SizedBox(width: AppSpacing.md),
@@ -575,7 +527,9 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
                   Expanded(
                     child: Text(
                       'Vehicle Details',
-                      style: AppTextStyles.h1(color: AppColors.white),
+                      style: AppTextStyles.h1(
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
                     ),
                   ),
                 ],
@@ -584,7 +538,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
               Text(
                 'Choose your EV model and charging connector.',
                 style: AppTextStyles.body(
-                  color: AppColors.secondaryText,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   size: 14,
                 ),
               ),
@@ -600,8 +554,10 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
               ),
               const SizedBox(height: AppSpacing.md),
               PrimaryGlowButton(
-                label: _currentStep < 1 ? 'Next' : 'Save Vehicle',
-                onPressed: nextStep,
+                label: _currentStep < 1
+                    ? 'Next'
+                    : (_saving ? 'Saving...' : 'Save Vehicle'),
+                onPressed: _saving ? null : nextStep,
               ),
             ],
           ),
@@ -659,9 +615,9 @@ class _StepSegment extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyles.caption(
                   color: active
-                      ? AppColors.white
+                      ? Theme.of(context).colorScheme.onSurface
                       : completed
-                          ? AppColors.secondaryText
+                          ? Theme.of(context).colorScheme.onSurfaceVariant
                           : AppColors.mutedText,
                 ),
               ),
@@ -692,6 +648,7 @@ class _VisualTypeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -699,17 +656,17 @@ class _VisualTypeCard extends StatelessWidget {
         padding: const EdgeInsets.all(AppSpacing.sm + 2),
         decoration: BoxDecoration(
           color: selected
-              ? AppColors.elevated.withValues(alpha: 0.92)
-              : AppColors.surface.withValues(alpha: 0.78),
+              ? scheme.primaryContainer.withValues(alpha: 0.35)
+              : scheme.surface,
           borderRadius: BorderRadius.circular(AppRadius.lg),
           border: Border.all(
-            color: selected ? AppColors.primary : AppColors.border,
+            color: selected ? NexvoltColors.primary : scheme.outlineVariant,
             width: selected ? 1.5 : 1,
           ),
           boxShadow: selected
               ? [
                   BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.16),
+                    color: NexvoltColors.primary.withValues(alpha: 0.16),
                     blurRadius: 16,
                     offset: const Offset(0, 6),
                   ),
@@ -727,12 +684,12 @@ class _VisualTypeCard extends StatelessWidget {
                   imageAsset,
                   fit: BoxFit.cover,
                   errorBuilder: (_, _, _) => Container(
-                    color: AppColors.background,
+                    color: scheme.surfaceContainerHighest,
                     child: Icon(
                       fallbackIcon,
                       color: selected
-                          ? AppColors.primary
-                          : AppColors.secondaryText,
+                          ? NexvoltColors.primary
+                          : scheme.onSurfaceVariant,
                       size: 22,
                     ),
                   ),
@@ -748,7 +705,7 @@ class _VisualTypeCard extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.h3(color: AppColors.white)
+                    style: AppTextStyles.h3(color: scheme.onSurface)
                         .copyWith(fontSize: 14),
                   ),
                   Text(
@@ -757,8 +714,8 @@ class _VisualTypeCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.caption(
                       color: selected
-                          ? AppColors.accent
-                          : AppColors.mutedText,
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -792,6 +749,7 @@ class _VisualVehicleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -799,17 +757,17 @@ class _VisualVehicleCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: selected
-              ? AppColors.elevated.withValues(alpha: 0.92)
-              : AppColors.surface.withValues(alpha: 0.72),
+              ? scheme.primaryContainer.withValues(alpha: 0.32)
+              : scheme.surface,
           borderRadius: BorderRadius.circular(AppRadius.lg),
           border: Border.all(
-            color: selected ? AppColors.primary : AppColors.border,
+            color: selected ? NexvoltColors.primary : scheme.outlineVariant,
             width: selected ? 1.5 : 1,
           ),
           boxShadow: selected
               ? [
                   BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.14),
+                    color: NexvoltColors.primary.withValues(alpha: 0.14),
                     blurRadius: 14,
                     offset: const Offset(0, 6),
                   ),
@@ -827,13 +785,13 @@ class _VisualVehicleCard extends StatelessWidget {
                     imageAsset,
                     fit: BoxFit.cover,
                     errorBuilder: (_, _, _) => Container(
-                      color: AppColors.background,
+                      color: scheme.surfaceContainerHighest,
                       alignment: Alignment.center,
                       child: Icon(
                         fallbackIcon,
                         color: selected
-                            ? AppColors.primary
-                            : AppColors.secondaryText,
+                            ? NexvoltColors.primary
+                            : scheme.onSurfaceVariant,
                         size: 28,
                       ),
                     ),
@@ -846,7 +804,7 @@ class _VisualVehicleCard extends StatelessWidget {
                           end: Alignment.bottomCenter,
                           colors: [
                             Colors.transparent,
-                            AppColors.surface.withValues(alpha: 0.85),
+                            scheme.surface.withValues(alpha: 0.85),
                           ],
                           stops: const [0.45, 1.0],
                         ),
@@ -859,7 +817,7 @@ class _VisualVehicleCard extends StatelessWidget {
                       right: 8,
                       child: Icon(
                         Icons.check_circle_rounded,
-                        color: AppColors.primary,
+                        color: NexvoltColors.primary,
                         size: 20,
                       ),
                     ),
@@ -880,18 +838,20 @@ class _VisualVehicleCard extends StatelessWidget {
                     name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.h3(color: AppColors.white).copyWith(
+                    style: AppTextStyles.h3(color: scheme.onSurface).copyWith(
                       fontSize: 14,
                       height: 1.2,
                     ),
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    '$voltage  $connector',
+                    '$voltage · $connector',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.caption(
-                      color: selected ? AppColors.accent : AppColors.mutedText,
+                      color: selected
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
                     ).copyWith(fontSize: 11),
                   ),
                 ],
@@ -919,6 +879,7 @@ class _VisualSpecTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -929,11 +890,11 @@ class _VisualSpecTile extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: selected
-              ? AppColors.elevated
-              : AppColors.surface.withValues(alpha: 0.78),
+              ? scheme.primaryContainer.withValues(alpha: 0.35)
+              : scheme.surface,
           borderRadius: BorderRadius.circular(AppRadius.md),
           border: Border.all(
-            color: selected ? AppColors.primary : AppColors.border,
+            color: selected ? NexvoltColors.primary : scheme.outlineVariant,
             width: selected ? 1.5 : 1,
           ),
         ),
@@ -943,7 +904,7 @@ class _VisualSpecTile extends StatelessWidget {
             Icon(
               icon,
               size: 15,
-              color: selected ? AppColors.primary : AppColors.secondaryText,
+              color: selected ? NexvoltColors.primary : scheme.onSurfaceVariant,
             ),
             const SizedBox(width: 5),
             Flexible(
@@ -952,7 +913,7 @@ class _VisualSpecTile extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyles.button(
-                  color: selected ? AppColors.white : AppColors.secondaryText,
+                  color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
                 ).copyWith(fontSize: 13),
               ),
             ),
@@ -980,6 +941,7 @@ class _VisualConnectorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -987,11 +949,11 @@ class _VisualConnectorCard extends StatelessWidget {
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
           color: selected
-              ? AppColors.elevated.withValues(alpha: 0.92)
-              : AppColors.surface.withValues(alpha: 0.75),
+              ? scheme.primaryContainer.withValues(alpha: 0.32)
+              : scheme.surface,
           borderRadius: BorderRadius.circular(AppRadius.md),
           border: Border.all(
-            color: selected ? AppColors.primary : AppColors.border,
+            color: selected ? NexvoltColors.primary : scheme.outlineVariant,
             width: selected ? 1.5 : 1,
           ),
         ),
@@ -1006,12 +968,12 @@ class _VisualConnectorCard extends StatelessWidget {
                   imageAsset,
                   fit: BoxFit.cover,
                   errorBuilder: (_, _, _) => Container(
-                    color: AppColors.background.withValues(alpha: 0.65),
+                    color: scheme.surfaceContainerHighest,
                     child: Icon(
                       Icons.ev_station_rounded,
                       color: selected
-                          ? AppColors.primary
-                          : AppColors.secondaryText,
+                          ? NexvoltColors.primary
+                          : scheme.onSurfaceVariant,
                       size: 20,
                     ),
                   ),
@@ -1025,13 +987,13 @@ class _VisualConnectorCard extends StatelessWidget {
                 children: [
                   Text(
                     name,
-                    style: AppTextStyles.h3(color: AppColors.white)
+                    style: AppTextStyles.h3(color: scheme.onSurface)
                         .copyWith(fontSize: 14),
                   ),
                   Text(
                     subtitle,
                     style: AppTextStyles.caption(
-                      color: AppColors.secondaryText,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -1040,7 +1002,7 @@ class _VisualConnectorCard extends StatelessWidget {
             if (selected)
               const Icon(
                 Icons.check_circle_rounded,
-                color: AppColors.primary,
+                color: NexvoltColors.primary,
                 size: 20,
               ),
           ],

@@ -24,9 +24,13 @@ class _LoginPageState extends State<LoginPage> {
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
 
+  static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
   bool _isLoading = false;
   bool _isGoogleLoading = false;
   bool _obscurePassword = true;
+
+  bool get _isBusy => _isLoading || _isGoogleLoading;
 
   @override
   void dispose() {
@@ -36,13 +40,24 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _handleLogin() async {
+    if (_isBusy) return;
     final s = AppStrings.of(context);
+    final email = emailController.text.trim();
+    final password = passwordController.text.trim();
 
-    if (emailController.text.trim().isEmpty ||
-        passwordController.text.trim().isEmpty) {
+    if (email.isEmpty || password.isEmpty) {
       ShadToast.show(
         context,
         title: s.loginErrorEmpty,
+        variant: ShadVariant.warning,
+      );
+      return;
+    }
+
+    if (!_emailRegex.hasMatch(email)) {
+      ShadToast.show(
+        context,
+        title: 'Please enter a valid email address.',
         variant: ShadVariant.warning,
       );
       return;
@@ -52,8 +67,8 @@ class _LoginPageState extends State<LoginPage> {
 
     try {
       await LocalAuthService.signIn(
-        email: emailController.text.trim(),
-        password: passwordController.text.trim(),
+        email: email,
+        password: password,
       );
       if (!mounted) return;
       context.go('/auth-check');
@@ -70,6 +85,7 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _handleGoogleSignIn() async {
+    if (_isBusy) return;
     final s = AppStrings.of(context);
     setState(() => _isGoogleLoading = true);
     try {
@@ -137,77 +153,95 @@ class _LoginPageState extends State<LoginPage> {
 
   void _showForgotPassword() {
     final s = AppStrings.of(context);
-    final resetCtrl = TextEditingController();
+    final resetCtrl = TextEditingController(text: emailController.text.trim());
+    var isSending = false;
     showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xl),
-          side: const BorderSide(color: AppColors.border),
-        ),
-        title: Text(
-          s.loginResetTitle,
-          style: AppTextStyles.h3(color: AppColors.white),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Enter your email to receive a password reset link.',
-              style: AppTextStyles.body(
-                color: AppColors.secondaryText,
-                size: 13.5,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.xl),
+            side: const BorderSide(color: AppColors.border),
+          ),
+          title: Text(
+            s.loginResetTitle,
+            style: AppTextStyles.h3(color: AppColors.white),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Enter your email to receive a password reset link.',
+                style: AppTextStyles.body(
+                  color: AppColors.secondaryText,
+                  size: 13.5,
+                ),
               ),
+              const SizedBox(height: AppSpacing.md),
+              GlassTextField(
+                controller: resetCtrl,
+                hintText: s.loginResetHint,
+                keyboardType: TextInputType.emailAddress,
+                prefixIcon: Icons.email_outlined,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed:
+                  isSending ? null : () => Navigator.of(dialogContext).pop(),
+              child: Text(s.loginResetCancel),
             ),
-            const SizedBox(height: AppSpacing.md),
-            GlassTextField(
-              controller: resetCtrl,
-              hintText: s.loginResetHint,
-              keyboardType: TextInputType.emailAddress,
-              prefixIcon: Icons.email_outlined,
+            PrimaryGlowButton(
+              label: s.loginResetSend,
+              fullWidth: false,
+              height: 42,
+              isLoading: isSending,
+              onPressed: isSending
+                  ? null
+                  : () async {
+                      final email = resetCtrl.text.trim();
+                      if (email.isEmpty || !_emailRegex.hasMatch(email)) {
+                        ShadToast.show(
+                          context,
+                          title: 'Please enter a valid email address.',
+                          variant: ShadVariant.warning,
+                        );
+                        return;
+                      }
+                      setDialogState(() => isSending = true);
+                      try {
+                        await LocalAuthService.sendPasswordResetEmail(
+                          email: email,
+                        );
+
+                        if (!mounted || !dialogContext.mounted) return;
+                        Navigator.of(dialogContext).pop();
+
+                        if (!mounted) return;
+                        ShadToast.show(
+                          context,
+                          title: s.loginResetSuccess,
+                          variant: ShadVariant.success,
+                        );
+                      } catch (e) {
+                        if (dialogContext.mounted) {
+                          setDialogState(() => isSending = false);
+                        }
+                        if (!mounted) return;
+                        ShadToast.show(
+                          context,
+                          title: _loginErrorMessage(e, s),
+                          variant: ShadVariant.destructive,
+                        );
+                      }
+                    },
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(s.loginResetCancel),
-          ),
-          PrimaryGlowButton(
-            label: s.loginResetSend,
-            fullWidth: false,
-            height: 42,
-            onPressed: () async {
-              if (resetCtrl.text.trim().isNotEmpty) {
-                try {
-                  await LocalAuthService.sendPasswordResetEmail(
-                    email: resetCtrl.text.trim(),
-                  );
-
-                  if (!mounted || !dialogContext.mounted) return;
-                  Navigator.of(dialogContext).pop();
-
-                  if (!mounted) return;
-                  ShadToast.show(
-                    context,
-                    title: s.loginResetSuccess,
-                    variant: ShadVariant.success,
-                  );
-                } catch (e) {
-                  if (!mounted) return;
-                  ShadToast.show(
-                    context,
-                    title: _loginErrorMessage(e, s),
-                    variant: ShadVariant.destructive,
-                  );
-                }
-              }
-            },
-          ),
-        ],
       ),
     ).whenComplete(resetCtrl.dispose);
   }
@@ -217,7 +251,7 @@ class _LoginPageState extends State<LoginPage> {
     final s = AppStrings.of(context);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -253,25 +287,30 @@ class _LoginPageState extends State<LoginPage> {
                       const SizedBox(width: AppSpacing.md),
                       Text(
                         'NexVolt',
-                        style: AppTextStyles.h3(color: AppColors.white),
+                        style: AppTextStyles.h3(
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
                       ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.xl),
                   Text(
                     s.loginTitle,
-                    style: AppTextStyles.display(color: AppColors.white),
+                    style: AppTextStyles.display(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
                     'Sign in to manage your EV, bookings, and charging sessions.',
                     style: AppTextStyles.body(
-                      color: AppColors.secondaryText,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       size: 14,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xl),
                   GlassCard(
+                    enableBlur: true,
                     padding: const EdgeInsets.all(AppSpacing.xl),
                     child: Column(
                       children: [
@@ -302,7 +341,7 @@ class _LoginPageState extends State<LoginPage> {
                         Align(
                           alignment: Alignment.centerRight,
                           child: TextButton(
-                            onPressed: _showForgotPassword,
+                            onPressed: _isBusy ? null : _showForgotPassword,
                             child: Text(
                               s.loginForgotPassword,
                               style: AppTextStyles.caption(
@@ -315,7 +354,7 @@ class _LoginPageState extends State<LoginPage> {
                         PrimaryGlowButton(
                           label: s.loginButton,
                           isLoading: _isLoading,
-                          onPressed: _handleLogin,
+                          onPressed: _isBusy ? null : _handleLogin,
                         ),
                         const SizedBox(height: AppSpacing.md),
                         Row(
@@ -338,7 +377,7 @@ class _LoginPageState extends State<LoginPage> {
                         const SizedBox(height: AppSpacing.md),
                         GoogleSignInButton(
                           isLoading: _isGoogleLoading,
-                          onPressed: _handleGoogleSignIn,
+                          onPressed: _isBusy ? null : _handleGoogleSignIn,
                         ),
                       ],
                     ),
@@ -351,7 +390,7 @@ class _LoginPageState extends State<LoginPage> {
                       Text(
                         s.loginNewUser,
                         style: AppTextStyles.body(
-                          color: AppColors.secondaryText,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           size: 14,
                         ),
                       ),

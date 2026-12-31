@@ -127,8 +127,10 @@ class _OtpScreenState extends State<OtpScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -145,18 +147,19 @@ class _OtpScreenState extends State<OtpScreen> {
                   const SizedBox(height: AppSpacing.lg),
                   Text(
                     'Enter Verification Code',
-                    style: AppTextStyles.h1(color: AppColors.white),
+                    style: AppTextStyles.h1(color: onSurface),
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
                     'Code sent to ${widget.phoneNumber}',
                     style: AppTextStyles.body(
-                      color: AppColors.secondaryText,
+                      color: onSurfaceVariant,
                       size: 14,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xl),
                   GlassCard(
+                    enableBlur: true,
                     padding: const EdgeInsets.all(AppSpacing.xl),
                     child: Column(
                       children: [

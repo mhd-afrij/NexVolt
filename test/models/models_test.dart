@@ -22,7 +22,8 @@ void main() {
       expect(station.id, 'st-1');
       expect(station.hasAvailability, isTrue);
       expect(station.isAvailable, isTrue);
-      expect(station.availabilityLabel, '2 / 4 slots');
+      expect(station.availabilityStatus, StationAvailabilityStatus.limited);
+      expect(station.availabilityLabel, '2 / 4 slots · Limited');
       expect(station.toMap()['name'], 'Colombo Fast Hub');
 
       final empty = StationModel.fromMap('st-2', {});

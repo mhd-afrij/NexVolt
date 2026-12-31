@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../core/constants/app_colors.dart';
 import '../../core/services/local_auth_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/text_styles.dart';
@@ -89,8 +88,10 @@ class _VerificationScreenState extends State<VerificationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -107,24 +108,25 @@ class _VerificationScreenState extends State<VerificationScreen> {
                   const SizedBox(height: AppSpacing.lg),
                   Text(
                     'Phone Verification',
-                    style: AppTextStyles.h1(color: AppColors.white),
+                    style: AppTextStyles.h1(color: onSurface),
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
                     'Enter your mobile number to receive a 6-digit verification code.',
                     style: AppTextStyles.body(
-                      color: AppColors.secondaryText,
+                      color: onSurfaceVariant,
                       size: 14,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xl),
                   GlassCard(
+                    enableBlur: true,
                     padding: const EdgeInsets.all(AppSpacing.xl),
                     child: Column(
                       children: [
                         DropdownButtonFormField<String>(
                           initialValue: selectedCode,
-                          dropdownColor: AppColors.surface,
+                          dropdownColor: Theme.of(context).cardColor,
                           decoration: const InputDecoration(
                             labelText: 'Country Code',
                           ),

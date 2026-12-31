@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexvolt/core/services/firestore_service.dart';
+import 'package:nexvolt/models/app_notification_model.dart';
+import 'package:nexvolt/models/payment_method_model.dart';
+import 'package:nexvolt/models/station_model.dart';
 import 'package:nexvolt/models/trip_plan_model.dart';
 
 void main() {
@@ -154,5 +157,172 @@ void main() {
       expect(await repo.watchProfile().first, isEmpty);
       await repo.dispose();
     });
+
+    test(
+      'payment methods: add, remove, default toggle, clearUserCache, and reject/strip PAN & CVV',
+      () async {
+        final repo = AppRepository();
+        addTearDown(repo.dispose);
+
+        await repo.addPaymentMethod(
+          const PaymentMethodModel(
+            id: 'pm-1',
+            label: 'Personal Visa',
+            brand: 'Visa',
+            holderName: 'A. Perera',
+            last4: '4242',
+            expiry: '12/28',
+            isDefault: true,
+          ),
+        );
+        await repo.addPaymentMethod(
+          const PaymentMethodModel(
+            id: 'pm-2',
+            label: 'Work Mastercard',
+            brand: 'Mastercard',
+            holderName: 'A. Perera',
+            last4: '8295',
+            expiry: '06/29',
+            isDefault: true,
+          ),
+        );
+
+        final methods = await repo.watchPaymentMethods().first;
+        expect(methods.length, 2);
+        expect(methods.first.id, 'pm-2');
+        expect(methods.first.isDefault, isTrue);
+        expect(methods.last.isDefault, isFalse);
+
+        // Rejects 16-digit card number in last4 or label
+        await expectLater(
+          repo.addPaymentMethod(
+            const PaymentMethodModel(
+              id: 'pm-bad-1',
+              label: 'Unsafe Card',
+              brand: 'Visa',
+              holderName: 'Test',
+              last4: '4111111111111111',
+              expiry: '12/28',
+            ),
+          ),
+          throwsArgumentError,
+        );
+        await expectLater(
+          repo.addPaymentMethod(
+            const PaymentMethodModel(
+              id: 'pm-bad-2',
+              label: '4111 1111 1111 1111',
+              brand: 'Visa',
+              holderName: 'Test',
+              last4: '1111',
+              expiry: '12/28',
+            ),
+          ),
+          throwsArgumentError,
+        );
+        await expectLater(
+          repo.addPaymentMethod(
+            const PaymentMethodModel(
+              id: 'pm-bad-3',
+              label: '13-digit PAN',
+              brand: 'Visa',
+              holderName: 'Test',
+              last4: '4111-1111-1111-1',
+              expiry: '12/28',
+            ),
+          ),
+          throwsArgumentError,
+        );
+
+        // Strips CVV and cardNumber/PAN in fromMap & toMap
+        final parsed = PaymentMethodModel.fromMap({
+          'label': 'Card 4111 2222 3333 4444',
+          'brand': 'Visa',
+          'holderName': 'Test User',
+          'last4': '4111222233334444',
+          'expiry': '01/30',
+          'cvv': '999',
+          'cardNumber': '4111222233334444',
+        }, id: 'pm-sanitized');
+        expect(parsed.last4, isEmpty);
+        expect(parsed.label.contains('4111'), isFalse);
+        final serialized = parsed.toMap();
+        expect(serialized.containsKey('cvv'), isFalse);
+        expect(serialized.containsKey('cardNumber'), isFalse);
+
+        await repo.removePaymentMethod('pm-1');
+        expect((await repo.watchPaymentMethods().first).length, 1);
+
+        repo.clearUserCache();
+        expect(await repo.watchPaymentMethods().first, isEmpty);
+      },
+    );
+
+    test(
+      'notifications: add, watch, markNotificationRead, and clearUserCache',
+      () async {
+        final repo = AppRepository();
+        addTearDown(repo.dispose);
+
+        await repo.addNotification(
+          AppNotificationModel(
+            notificationId: 'n-1',
+            userId: 'u-1',
+            title: 'Charge Complete',
+            message: 'Your vehicle is at 90%.',
+            type: 'session',
+            isRead: false,
+            createdAt: DateTime(2026, 12, 31, 9, 0),
+          ),
+        );
+
+        var items = await repo.watchNotifications().first;
+        expect(items.length, 1);
+        expect(items.first.isRead, isFalse);
+
+        await repo.markNotificationRead('n-1');
+        items = await repo.watchNotifications().first;
+        expect(items.first.isRead, isTrue);
+
+        repo.clearUserCache();
+        expect(await repo.watchNotifications().first, isEmpty);
+      },
+    );
+
+    test(
+      'favorites: add, toggle, remove, and clearUserCache',
+      () async {
+        final repo = AppRepository();
+        addTearDown(repo.dispose);
+
+        const station = StationModel(
+          id: 'st-fav-1',
+          name: 'Colombo City Hub',
+          address: 'Galle Face',
+          distanceKm: 2.4,
+          latitude: 6.9271,
+          longitude: 79.8612,
+        );
+
+        expect(repo.isFavoriteStation('st-fav-1'), isFalse);
+        await repo.addFavoriteStation(station);
+        expect(repo.isFavoriteStation('st-fav-1'), isTrue);
+        var favs = await repo.watchFavoriteStations().first;
+        expect(favs.map((s) => s.id), ['st-fav-1']);
+
+        await repo.toggleFavoriteStation(station);
+        expect(repo.isFavoriteStation('st-fav-1'), isFalse);
+        favs = await repo.watchFavoriteStations().first;
+        expect(favs, isEmpty);
+
+        await repo.addFavoriteStation(station);
+        await repo.removeFavoriteStation('st-fav-1');
+        expect(await repo.watchFavoriteStations().first, isEmpty);
+
+        await repo.addFavoriteStation(station);
+        repo.clearUserCache();
+        expect(await repo.watchFavoriteStations().first, isEmpty);
+      },
+    );
   });
 }

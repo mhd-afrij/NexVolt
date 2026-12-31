@@ -4,46 +4,22 @@ This plan translates the findings in [NEXVOLT_PROJECT_AUDIT.md](file:///d:/Nexvp
 
 ---
 
-## Phase 0: Repository Hygiene & Dead-Code Cleanup (Low Risk, Immediate)
+## Phase 0: Repository Hygiene & Dead-Code Cleanup — COMPLETED
 
 **Goal:** Eliminate broken imports, duplicate stubs, and stale artifacts so `flutter analyze` and developer navigation reflect only active code.
 
-1. **Delete stale/junk files:**
-   - `lib/screens/pubspec.yaml`, `lib/screens/pubspec.lock`
-   - `lib/providers/temp`, `lib/screens/account/temp`
-   - `lib/screens/profile/account_screnn.dart`
-2. **Remove top-level `"Coming Soon"` stubs & dead duplicates:**
-   - Remove `lib/screens/home_screen.dart`, `booking_screen.dart`, `garage_screen.dart`, `planner_screen.dart`, `notification_screen.dart`.
-   - Archive or delete unwired duplicate screens (`lib/screens/login_screen.dart`, `charging_screen.dart`, `account_screen.dart`, `payment_screen.dart`, `favorites_screen.dart`, `edit_profile_screen.dart`, `app_settings_screen.dart`, `notifications_screen.dart`, `profile_screen.dart`) after verifying no active route references them.
-3. **Quarantine or remove broken `lib/providers/` and `lib/garage/` modules:**
-   - Either delete `lib/providers/*`, `lib/core/services/map_service.dart`, and `lib/garage/*` (since `provider`, `flutter_riverpod`, `image_picker`, `uuid`, and `flutter_polyline_points` are not in `pubspec.yaml` and `AppRepository` + `StreamBuilder` is the active architecture), **or** formally adopt `provider` and migrate screens cleanly. Recommended: **standardize on `AppRepository` + domain repositories** and remove the broken files.
-4. **Fix broken navigation link:**
-   - In `lib/screens/garage/garage_screen.dart`, update `context.push('/vehicles/add')` to `context.push('/vehicle-setup')` (matching `AppRouter`).
-5. **Clean up `LocationService`:**
-   - Replace custom Taylor-series math helpers (`_sin`, `_cos`, `_sqrt`, `_atan2`, `_atan`) in `lib/core/services/location_service.dart` with `dart:math`.
-
-**Acceptance Criteria:** `flutter analyze` reports 0 errors across the entire `lib/` directory; `flutter test` passes.
+- Removed orphaned `lib/providers/`, `lib/garage/`, top-level `"Coming Soon"` stubs, `lib/widgets/shared_widgets.dart`, `lib/widgets/date_selector.dart`, `lib/widgets/status_badge.dart`, `lib/screens/profile/account_screnn.dart`, and `lib/screens/account/charging_active_screen.dart`.
+- Fixed broken `/vehicles/add` navigation in `GarageScreen` -> `/vehicle-setup`.
+- `AppRouter` (`lib/routes/app_router.dart`) verified against all `context.go`/`context.push` targets, including `/notifications`, `/charging`, `/stations/:id`, `/reserve-slot`, `/booking`, `/payment`, and `/booking-success`.
 
 ---
 
-## Phase 1: Firestore Persistence & Data Layer Unification
+## Phase 1: Firestore Persistence & Data Layer Unification — COMPLETED
 
 **Goal:** Replace in-memory-only lists in `AppRepository` (`lib/core/services/firestore_service.dart`) with real Firestore-backed streams and writes, scoped by `users/{uid}` and secured by `firestore.rules`.
 
-1. **Stations Collection (`/stations`):**
-   - Implement `watchStations()` in `AppRepository` using `FirebaseFirestore.instance.collection('stations').snapshots()`.
-   - Remove `Future<bool> isCurrentUserAdmin() async => true;` and check Firebase Auth custom claims (`IdTokenResult.claims['admin'] == true`) instead.
-   - Update `AppRouter` `/stations/:id` (`StationDetailsScreen`) to load the station by `state.pathParameters['id']` when `state.extra` / `widget.station` is `null`.
-2. **User-Scoped Subcollections (`users/{uid}/...`):**
-   - **Vehicles (`users/{uid}/vehicles`):** Persist `updateVehicleBattery()` and `deleteVehicle()` to Firestore (currently in-memory only) and support multiple vehicles rather than overwriting `doc('primary')` only.
-   - **Favorites (`users/{uid}/favorites`):** Persist station favorite toggles from `StationDetailsScreen` and stream them in `FavoritesScreen`.
-   - **Bookings (`users/{uid}/bookings`):** Persist `createBooking()`, reschedule, and cancellation in Firestore; stream into `BookingScreen` and `BookingHistoryScreen`.
-   - **Charging Sessions (`users/{uid}/chargingSessions`):** Persist `addChargingActivity()` to Firestore; stream into `FavoritesScreen` (Activity tab).
-   - **Trips (`users/{uid}/trips`):** Wire `FirestoreTripService` (`lib/core/services/firestore_trip_service.dart`) into `AppRepository` or `PlanTripScreen`/`TripHistoryScreen` so trips persist across restarts.
-3. **Model Cleanup:**
-   - Consolidate or remove unused models (`booking_slot_model.dart`, `payment_model.dart`, `support_ticket_model.dart`, `charging_activity_model.dart`) unless scheduled for Phase 2/3.
-
-**Acceptance Criteria:** Signing out and signing back in (or restarting the app) preserves vehicles, favorites, bookings, trip plans, and charging activity from Firestore.
+- Implemented Firestore persistence and streams in `AppRepository` for `/stations/{stationId}` and `users/{uid}/...` subcollections: `vehicles`, `favorites`, `bookings`, `chargingSessions`, `trips`, `paymentMethods`, and `notifications`.
+- Replaced `isCurrentUserAdmin() => true` with Firebase ID-token custom-claim verification (`admin == true`) and `refreshAdminClaims()`.
 
 ---
 

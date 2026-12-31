@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/theme/app_tokens.dart';
 import '../models/route_station_model.dart';
 
 /// Displays a recommended charging station card on the trip result screen.
@@ -19,43 +20,37 @@ class StationSuggestionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final hasSlots = station.availableSlots > 0;
+    final slotColor = hasSlots ? NexvoltColors.success : NexvoltColors.error;
 
     return Container(
       decoration: BoxDecoration(
         color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(
-          color: const Color(0xFF007AFF).withOpacity(0.2),
+          color: colorScheme.primary.withValues(alpha: 0.25),
           width: 1.5,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF007AFF).withOpacity(0.06),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ── Header ────────────────────────────────────────────────
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(AppSpacing.sm),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF007AFF).withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(10),
+                  color: colorScheme.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.ev_station_rounded,
-                  color: Color(0xFF007AFF),
+                  color: colorScheme.primary,
                   size: 20,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -63,9 +58,8 @@ class StationSuggestionCard extends StatelessWidget {
                     Text(
                       'Recommended Station',
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: const Color(0xFF007AFF),
+                        color: colorScheme.primary,
                         fontWeight: FontWeight.w600,
-                        letterSpacing: 0.4,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -82,53 +76,42 @@ class StationSuggestionCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
-
-          // ── Info chips ────────────────────────────────────────────
+          const SizedBox(height: AppSpacing.md),
           Wrap(
-            spacing: 8,
-            runSpacing: 6,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs + 2,
             children: [
               _InfoChip(
                 icon: Icons.near_me_rounded,
                 label:
                     '${station.distanceFromRouteMidpointKm.toStringAsFixed(1)} km off-route',
-                color: const Color(0xFF8E8E93),
+                color: colorScheme.onSurfaceVariant,
               ),
               _InfoChip(
                 icon: Icons.event_seat_rounded,
-                label: '${station.availableSlots} slots available',
-                color: const Color(0xFF34C759),
+                label: hasSlots
+                    ? '${station.availableSlots} slots · Available'
+                    : '0 slots · Full',
+                color: slotColor,
               ),
               ...station.chargerTypes.map(
                 (t) => _InfoChip(
                   icon: Icons.power_rounded,
                   label: t,
                   color: station.isConnectorMatch
-                      ? const Color(0xFF007AFF)
-                      : const Color(0xFF8E8E93),
+                      ? colorScheme.primary
+                      : colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
-
-          // ── Book button ────────────────────────────────────────────
+          const SizedBox(height: AppSpacing.md),
           SizedBox(
             width: double.infinity,
-            child: ElevatedButton.icon(
+            child: FilledButton.icon(
               onPressed: onBookCharger,
               icon: const Icon(Icons.bolt_rounded, size: 18),
               label: const Text('Book Charger'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF007AFF),
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                elevation: 0,
-              ),
             ),
           ),
         ],
@@ -142,16 +125,19 @@ class _InfoChip extends StatelessWidget {
   final IconData icon;
   final String label;
   final Color color;
-  const _InfoChip(
-      {required this.icon, required this.label, required this.color});
+  const _InfoChip({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(8),
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

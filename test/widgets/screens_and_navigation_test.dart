@@ -303,7 +303,9 @@ void main() {
       expect(find.text('85%'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Delete vehicle'));
-      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
       expect(find.text('No vehicles found'), findsOneWidget);
     });
 

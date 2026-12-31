@@ -19,15 +19,23 @@ class GoogleSignInButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = isDark
+        ? AppColors.white
+        : Theme.of(context).colorScheme.onSurface;
     return SizedBox(
       width: double.infinity,
       height: 52,
       child: OutlinedButton(
         onPressed: isLoading ? null : onPressed,
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.white,
-          backgroundColor: AppColors.surface.withValues(alpha: 0.8),
-          side: const BorderSide(color: AppColors.border),
+          foregroundColor: fg,
+          backgroundColor: isDark
+              ? AppColors.surface.withValues(alpha: 0.8)
+              : Colors.white.withValues(alpha: 0.82),
+          side: BorderSide(
+            color: isDark ? AppColors.border : Theme.of(context).dividerColor,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.md),
           ),
@@ -56,7 +64,7 @@ class GoogleSignInButton extends StatelessWidget {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.button(color: AppColors.white),
+                      style: AppTextStyles.button(color: fg),
                     ),
                   ),
                 ],

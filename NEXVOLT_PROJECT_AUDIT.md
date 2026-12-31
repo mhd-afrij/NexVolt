@@ -1,21 +1,20 @@
 # NexVolt Project & Architecture Audit
 
 **Repository:** `d:\Nexvpot\NexVolt`  
-**Audit Scope:** `pubspec.yaml`, `lib/core/`, `lib/models/`, `lib/providers/`, `lib/screens/`, `lib/widgets/`, `lib/routes/`, `lib/garage/`, and `test/`  
-**Baseline Test Status:** `flutter test --no-pub` — **38/38 tests passed** (run prior to audit report generation).
+**Audit Scope:** `pubspec.yaml`, `lib/core/`, `lib/models/`, `lib/screens/`, `lib/widgets/`, `lib/routes/`, `backend/`, and `test/`  
+**Status:** Updated post-Phase 4 integration & cleanup.
 
 ---
 
 ## Executive Summary
 
-NexVolt has a solid application shell (`lib/main.dart`, `lib/app.dart`, `lib/routes/app_router.dart`), a cohesive design system (`lib/core/theme/`, `lib/widgets/nexvolt_ui.dart`, `lib/widgets/glass_components.dart`), working Firebase Auth / Google Sign-In / Phone OTP, working location/geocoding/weather/directions services, and a passing 38-test suite.
+NexVolt has a cohesive application shell (`lib/main.dart`, `lib/app.dart`, `lib/routes/app_router.dart`), a unified glass design system (`lib/core/theme/`, `lib/widgets/nexvolt_ui.dart`, `lib/widgets/glass_components.dart`), working Firebase Auth / Google Sign-In / Phone OTP, working location/geocoding/weather/directions services, and a passing automated test suite.
 
-However, the repository contains **significant architectural fragmentation** from parallel feature development:
-1. **In-memory-only persistence in `AppRepository` (`lib/core/services/firestore_service.dart`):** Only user profile and primary vehicle read/write Firestore. Stations, favorites, bookings, charging sessions, and trip plans are stored in local `List` fields and reset on app restart (`_stations` starts empty).
-2. **Broken/orphaned `lib/providers/` and `lib/garage/` modules:** Unwired `ChangeNotifier` and Riverpod modules import packages not declared in `pubspec.yaml` (`provider`, `flutter_riverpod`, `image_picker`, `uuid`, `flutter_polyline_points`) and non-existent paths (`lib/data/`, `package:nextvolitemp/`).
-3. **Extensive duplicate & stale files in `lib/screens/`:** 59 Dart files in `lib/screens/` (plus `lib/screens/pubspec.yaml`, `lib/screens/pubspec.lock`, `temp`, and `account_screnn.dart`), including top-level `"Coming Soon"` stubs and multiple competing implementations of the same screens.
-4. **UI-only / simulated flows:** Payment (`PaymentScreen`), QR scanning (`QrScannerScreen`), and live charging (`ChargingProgressScreen`, `ChargingCompleteScreen`) have no backend, payment SDK, camera scanner, or OCPP integration.
-5. **Localization gap:** `AppStrings` (`en`/`si`/`ta`) is only wired into `lib/screens/auth/login_page.dart`; all other screens use hardcoded English strings.
+Recent integration and cleanup resolved the earlier architectural fragmentation:
+1. **Firestore persistence in `AppRepository` (`lib/core/services/firestore_service.dart`):** `vehicles`, `chargingSessions`, `bookings`, `trips`, `paymentMethods`, `notifications`, and `favorites` now persist under `users/{uid}/...` (with local fallback when Firebase is uninitialized). `isCurrentUserAdmin()` now verifies Firebase ID token custom claims (`claims?['admin'] == true`) instead of returning `true`.
+2. **Dead-code & duplicate cleanup:** Removed orphaned `lib/providers/`, `lib/garage/`, top-level `"Coming Soon"` stubs, `lib/widgets/shared_widgets.dart`, `lib/widgets/date_selector.dart`, `lib/widgets/status_badge.dart`, `lib/screens/profile/account_screnn.dart`, and `lib/screens/account/charging_active_screen.dart`.
+3. **Route & flow wiring:** `AppRouter` (`lib/routes/app_router.dart`) wires `/notifications` (`NotificationScreen`), `/charging` (`ChargingProgressScreen(repository: repository)`), and `extra` arguments for `/stations/:id`, `/reserve-slot`, `/booking`, `/payment`, and `/booking-success`.
+4. **Remaining gaps:** Payment SDK, camera QR decoding, and OCPP live charging telemetry remain simulated/UI-only; `backend/server.js` exposes unauthenticated `/api/*` and `/admin/*` routes for local JSON data; `AppStrings` (`en`/`si`/`ta`) is only wired into `login_page.dart`.
 
 ---
 
@@ -38,8 +37,9 @@ However, the repository contains **significant architectural fragmentation** fro
 ### 1.2 Partially Implemented Features
 | Feature | Key Files | Gaps & Evidence |
 | :--- | :--- | :--- |
-| **Firestore Data Layer (`AppRepository`)** | `lib/core/services/firestore_service.dart` | Only `seedDefaults()` (reads `users/{uid}` & `users/{uid}/vehicles`), `updateProfile()`, and `addVehicle()` touch Firestore. `_stations`, `_activity`, `_bookings`, and `_tripPlans` are **in-memory only** and start empty. `isCurrentUserAdmin()` is hardcoded `=> true` (line 168). |
-| **Station List & Station Details** | `lib/screens/station/station_list_screen.dart`, `lib/screens/station/station_details_screen.dart` | `AppRouter` `/stations/:id` passes `station: null`. `ports` are hardcoded static `_PortData` (CCS2, CHAdeMO, Type 2). `isFavorite` is local widget state, not persisted. Admin availability editor only mutates in-memory `_stations`. |
+| **Firestore Data Layer (`AppRepository`)** | `lib/core/services/firestore_service.dart` | **Implemented.** Persists `vehicles`, `chargingSessions`, `bookings`, `trips`, `paymentMethods`, `notifications`, and `favorites` under `users/{uid}/...` and `/stations/{stationId}`. `isCurrentUserAdmin()` verifies Firebase Auth ID token custom claim `admin == true`. |
+| **Station List & Station Details** | `lib/screens/station/station_list_screen.dart`, `lib/screens/station/station_details_screen.dart` | `AppRouter` `/stations/:id` passes `extra?['station']`. Favorites persist via `toggleFavoriteStation()` in `users/{uid}/favorites`. Admin availability updates check `isCurrentUserAdmin()` and persist to `/stations/{stationId}`. |
+| **Notifications** | `lib/screens/profile/notification_screen.dart` | Wired at `/notifications` via `AppRouter` and `AppRepository.watchNotifications()`. |
 | **Slot Reservation & Bookings** | `lib/screens/station/reserve_slot_screen.dart`, `lib/screens/booking/booking_screen.dart`, `booking_history_screen.dart` | Uses in-memory `_bookings` in `AppRepository` (lost on restart); hardcoded `LKR 350` slot fee; no charger/time-slot conflict validation. |
 | **Trip Planner** | `lib/screens/planner/trip_planner_screen.dart`, `plan_trip_screen.dart`, `trip_history_screen.dart` | `PlanTripScreen._calculate()` uses a naive `battery <= 50` rule and saves `0` coordinates/distance/duration to in-memory `_tripPlans`. Real `TripCalculationService` (`lib/core/services/trip_calculation_service.dart`) and `FirestoreTripService` (`lib/core/services/firestore_trip_service.dart`) exist but are **not wired** to `PlanTripScreen`. |
 | **Garage & Vehicles** | `lib/screens/garage/garage_screen.dart` | Reads/updates in-memory `_vehicles` (battery edits and deletes are not persisted to Firestore). **Broken route:** `'Add Vehicle'` calls `context.push('/vehicles/add')` (line 84), which is not defined in `AppRouter` (router defines `/vehicle-setup`). |

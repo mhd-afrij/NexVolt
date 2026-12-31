@@ -8,12 +8,12 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/constants/data_availability.dart';
 import '../../core/services/firestore_service.dart';
 import '../../core/services/location_service.dart';
 import '../../models/station_model.dart';
-import '../../widgets/data_availability_badge.dart';
 import '../../widgets/shad_feedback.dart';
+import 'widgets/map_fallback_station_list.dart';
+import 'widgets/map_station_card.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({
@@ -46,6 +46,8 @@ class _MapScreenState extends State<MapScreen> {
   LatLng? _currentPosition;
   Marker? _searchMarker;
   String? _searchedAddress;
+  String _searchQuery = '';
+  bool _availableOnly = false;
   bool _isSearching = false;
   List<StationModel> _stations = const [];
   Set<Marker> _stationMarkers = <Marker>{};
@@ -201,15 +203,31 @@ class _MapScreenState extends State<MapScreen> {
         }, onError: (_) {});
   }
 
+  List<StationModel> get _filteredStations {
+    final lower = _searchQuery.trim().toLowerCase();
+    return _stations.where((station) {
+      if (_availableOnly && !station.isAvailable) return false;
+      if (lower.isEmpty) return true;
+      return station.name.toLowerCase().contains(lower) ||
+          station.address.toLowerCase().contains(lower);
+    }).toList(growable: false);
+  }
+
   void _watchStations() {
     _stationSubscription?.cancel();
     _stationSubscription = widget.repository.watchStations().listen((stations) {
       _stations = stations;
-      final markers = stations.map(_buildStationMarker).toSet();
+      final markers = _filteredStations.map(_buildStationMarker).toSet();
 
       if (!mounted) return;
       setState(() => _stationMarkers = markers);
     }, onError: (_) {});
+  }
+
+  void _refreshMarkers() {
+    setState(() {
+      _stationMarkers = _filteredStations.map(_buildStationMarker).toSet();
+    });
   }
 
   Marker _buildStationMarker(StationModel station) {
@@ -284,7 +302,14 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   void _navigateToStationDetails(StationModel station) {
-    context.push('/stations/${station.id}?tab=0');
+    context.push(
+      '/stations/${station.id}?tab=0',
+      extra: {
+        'station': station,
+        'stationId': station.id,
+        'mainTabIndex': 0,
+      },
+    );
   }
 
   void _startNavigation() {
@@ -413,6 +438,9 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final showMap =
+        widget.enableMaps && (!kIsWeb || AppConfig.mapsApiKey.trim().isNotEmpty);
+    final filteredStations = _filteredStations;
     final location = _currentPosition ?? widget.initialLocation;
     final myMarker = Marker(
       markerId: const MarkerId('live-user'),
@@ -431,6 +459,26 @@ class _MapScreenState extends State<MapScreen> {
             children: [
               Row(
                 children: [
+                  if (Navigator.of(context).canPop()) ...[
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: AppColors.cardBackground.withValues(alpha: 0.7),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: IconButton(
+                        tooltip: 'Back',
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        icon: const Icon(
+                          Icons.arrow_back_rounded,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   Expanded(
                     child: AnimatedContainer(
                       duration: _anim300,
@@ -452,13 +500,17 @@ class _MapScreenState extends State<MapScreen> {
                       child: TextField(
                         controller: _searchController,
                         textInputAction: TextInputAction.search,
+                        onChanged: (value) {
+                          setState(() => _searchQuery = value);
+                          _refreshMarkers();
+                        },
                         onSubmitted: _searchAndMove,
                         style: const TextStyle(
                           color: AppColors.textPrimary,
                           fontWeight: FontWeight.w500,
                         ),
                         decoration: InputDecoration(
-                          hintText: 'Search location',
+                          hintText: 'Search station or location',
                           hintStyle: const TextStyle(
                             color: AppColors.textSecondary,
                             fontSize: 13,
@@ -501,12 +553,16 @@ class _MapScreenState extends State<MapScreen> {
                     width: 48,
                     height: 48,
                     decoration: BoxDecoration(
-                      color: AppColors.cardBackgroundElevated.withValues(
-                        alpha: 0.7,
-                      ),
+                      color: _availableOnly
+                          ? AppColors.primary.withValues(alpha: 0.2)
+                          : AppColors.cardBackgroundElevated.withValues(
+                              alpha: 0.7,
+                            ),
                       borderRadius: BorderRadius.circular(24),
                       border: Border.all(
-                        color: AppColors.primary.withValues(alpha: 0.55),
+                        color: AppColors.primary.withValues(
+                          alpha: _availableOnly ? 0.9 : 0.55,
+                        ),
                       ),
                       boxShadow: [
                         BoxShadow(
@@ -516,10 +572,18 @@ class _MapScreenState extends State<MapScreen> {
                       ],
                     ),
                     child: IconButton(
-                      onPressed: _centerOnCurrentLocation,
+                      onPressed: () {
+                        setState(() => _availableOnly = !_availableOnly);
+                        _refreshMarkers();
+                      },
                       iconSize: 20,
-                      icon: const Icon(Icons.tune, color: AppColors.primary),
-                      tooltip: 'Filters',
+                      icon: Icon(
+                        _availableOnly ? Icons.filter_alt : Icons.tune,
+                        color: AppColors.primary,
+                      ),
+                      tooltip: _availableOnly
+                          ? 'Show all stations'
+                          : 'Filter available stations',
                     ),
                   ),
                 ],
@@ -547,7 +611,7 @@ class _MapScreenState extends State<MapScreen> {
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(24),
-                        child: widget.enableMaps
+                        child: showMap
                             ? RepaintBoundary(
                                 child: GoogleMap(
                                   initialCameraPosition: CameraPosition(
@@ -578,283 +642,65 @@ class _MapScreenState extends State<MapScreen> {
                                   },
                                 ),
                               )
-                            : Container(
-                                decoration: const BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      AppColors.cardBackground,
-                                      AppColors.backgroundTop,
-                                    ],
-                                  ),
-                                ),
-                                alignment: Alignment.center,
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: const [
-                                    DataAvailabilityBadge(
-                                      state: DataAvailabilityState.offline,
-                                      detail:
-                                          'Map tiles disabled or unavailable on this platform',
-                                    ),
-                                    SizedBox(height: 10),
-                                    Text(
-                                      'Map preview unavailable on this platform',
-                                      style: TextStyle(
-                                        color: AppColors.textSecondary,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                            : MapFallbackStationList(
+                                stations: filteredStations,
+                                selectedStationId: station?.id,
+                                availableOnly: _availableOnly,
+                                onToggleAvailableOnly: (value) {
+                                  setState(() => _availableOnly = value);
+                                  _refreshMarkers();
+                                },
+                                onSelectStation: (s) {
+                                  setState(() => _selectedStation = s);
+                                },
+                                onOpenDetails: _navigateToStationDetails,
                               ),
                       ),
                     ),
-                    Positioned(
-                      right: 14,
-                      bottom: 14,
-                      child: Column(
-                        children: [
-                          _GlowCircleButton(
-                            heroTag: 'map-locate',
-                            icon: Icons.my_location,
-                            color: AppColors.accent,
-                            shadowColor: AppColors.accent.withValues(
-                              alpha: 0.6,
+                    if (showMap)
+                      Positioned(
+                        right: 14,
+                        bottom: 14,
+                        child: Column(
+                          children: [
+                            _GlowCircleButton(
+                              heroTag: 'map-locate',
+                              icon: Icons.my_location,
+                              color: AppColors.accent,
+                              shadowColor: AppColors.accent.withValues(
+                                alpha: 0.6,
+                              ),
+                              onTap: _centerOnCurrentLocation,
                             ),
-                            onTap: _centerOnCurrentLocation,
-                          ),
-                          const SizedBox(height: 10),
-                          _GlowCircleButton(
-                            heroTag: 'map-qr',
-                            icon: Icons.qr_code_scanner,
-                            color: AppColors.primary,
-                            shadowColor: AppColors.accent.withValues(
-                              alpha: 0.8,
+                            const SizedBox(height: 10),
+                            _GlowCircleButton(
+                              heroTag: 'map-qr',
+                              icon: Icons.qr_code_scanner,
+                              color: AppColors.primary,
+                              shadowColor: AppColors.accent.withValues(
+                                alpha: 0.8,
+                              ),
+                              onTap: () => context.push('/scan'),
                             ),
-                            onTap: () => context.push('/scan'),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
               const SizedBox(height: 14),
-              InkWell(
-                onTap: station == null
+              MapStationCard(
+                station: station,
+                isLoadingRoute: _isLoadingRoute,
+                isNavigating: _isNavigating,
+                routeError: _routeError,
+                routeInfo: _routeInfo,
+                searchedAddress: _searchedAddress,
+                onTapCard: station == null
                     ? null
                     : () => _navigateToStationDetails(station),
-
-                borderRadius: BorderRadius.circular(20),
-                child: AnimatedContainer(
-                  duration: _anim300,
-                  curve: Curves.easeOutCubic,
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.cardBackgroundElevated.withValues(
-                      alpha: 0.8,
-                    ),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: AppColors.primary.withValues(alpha: 0.25),
-                    ),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x80000000),
-                        blurRadius: 24,
-                        offset: Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: station == null
-                      ? const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 18),
-                          child: Text(
-                            'Station Details\nNo nearby favorite stations yet.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: AppColors.textSecondary,
-                              height: 1.4,
-                            ),
-                          ),
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.bolt_rounded,
-                                  color: AppColors.primary,
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    station.name,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(
-                                          color: AppColors.textPrimary,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                if (_isLoadingRoute)
-                                  const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: AppColors.primary,
-                                    ),
-                                  )
-                                else if (_isNavigating)
-                                  IconButton(
-                                    icon: const Icon(
-                                      Icons.close,
-                                      color: AppColors.warning,
-                                      size: 20,
-                                    ),
-                                    onPressed: _cancelNavigation,
-                                    tooltip: 'Cancel navigation',
-                                  )
-                                else
-                                  IconButton(
-                                    icon: const Icon(
-                                      Icons.navigation,
-                                      color: AppColors.primary,
-                                      size: 20,
-                                    ),
-                                    onPressed: _startNavigation,
-                                    tooltip: 'Start navigation',
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              station.address,
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                            if (_isNavigating) ...[
-                              const SizedBox(height: 6),
-                              DataAvailabilityBadge(
-                                state: _routeError != null
-                                    ? DataAvailabilityState.estimated
-                                    : DataAvailabilityState.live,
-                                detail: _routeError ??
-                                    'Route from Google Directions API',
-                              ),
-                            ],
-                            if (_routeError != null && _isNavigating) ...[
-                              const SizedBox(height: 6),
-                              Text(
-                                _routeError!,
-                                style: const TextStyle(
-                                  color: AppColors.warning,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 6),
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.place_outlined,
-                                  size: 15,
-                                  color: AppColors.textSecondary,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  '${station.distanceKm.toStringAsFixed(1)} miles away',
-                                  style: const TextStyle(
-                                    color: AppColors.textSecondary,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                if (_routeInfo != null) ...[
-                                  const SizedBox(width: 12),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primary.withValues(
-                                        alpha: 0.2,
-                                      ),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(
-                                          Icons.directions_car,
-                                          size: 14,
-                                          color: AppColors.primary,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          _routeInfo!.durationLabel,
-                                          style: const TextStyle(
-                                            color: AppColors.primary,
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            if (_searchedAddress != null) ...[
-                              const SizedBox(height: 6),
-                              Text(
-                                'Selected: $_searchedAddress',
-                                style: const TextStyle(
-                                  color: AppColors.textSecondary,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                            if (station.hasAvailability) ...[
-                              const SizedBox(height: 6),
-                              Text(
-                                station.availabilityLabel,
-                                style: const TextStyle(
-                                  color: AppColors.textSecondary,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 12),
-                            Row(
-                              children: const [
-                                _InfoChip(
-                                  icon: Icons.event_available,
-                                  label: 'Live availability',
-                                  color: AppColors.primary,
-                                ),
-                                SizedBox(width: 8),
-                                _InfoChip(
-                                  icon: Icons.flash_on,
-                                  label: '150 kW fast',
-                                  color: AppColors.accent,
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                ),
+                onStartNavigation: _startNavigation,
+                onCancelNavigation: _cancelNavigation,
               ),
             ],
           ),
@@ -894,49 +740,6 @@ class _GlowCircleButton extends StatelessWidget {
           ],
         ),
         child: Icon(icon, color: AppColors.backgroundTop),
-      ),
-    );
-  }
-}
-
-class _InfoChip extends StatelessWidget {
-  const _InfoChip({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: AppColors.cardBackground.withValues(alpha: 0.72),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withValues(alpha: 0.35)),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, size: 15, color: color),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 12,
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

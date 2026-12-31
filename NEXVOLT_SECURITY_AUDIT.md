@@ -9,9 +9,10 @@
 | Severity | Finding | Status | Location |
 |---|---|---|---|
 | **Critical** | Any authenticated user could overwrite or delete any `/stations/{stationId}` document (`allow write: if request.auth != null;`) | **Fixed** | `firestore.rules` |
-| **High** | `AppRepository.isCurrentUserAdmin()` is hardcoded to `return true`, exposing admin station-availability UI to every user | **Open (documented)** | `lib/core/services/firestore_service.dart#L164` |
+| **High** | `AppRepository.isCurrentUserAdmin()` was hardcoded to `return true`, exposing admin station-availability UI to every user | **Resolved** | `lib/core/services/firestore_service.dart` |
+| **High** | `backend/server.js` exposes unauthenticated `/api/*` and `/admin/*` routes (`GET /admin`, `POST /admin/vehicles`, `POST /admin/timeline`, `POST /admin/distance`, `POST /admin/maintenance`) writing `backend/data/db.json` | **Open (local prototype backend)** | `backend/server.js` |
 | **High** | `google-services.json` and `lib/firebase_options.dart` are tracked in git and have uncommitted modifications in the workspace | **Open (process/hygiene)** | `android/app/google-services.json`, `lib/firebase_options.dart` |
-| **Medium** | `GarageRepository` & `ChargerProvider` read/write top-level `vehicles`, `timelineEvents`, `distanceLogs`, `maintenance`, `chargers` with no matching `firestore.rules` | **Open (schema mismatch)** | `lib/garage/services/garage_repository.dart`, `lib/providers/charger_provider.dart` |
+| **Medium** | `GarageRepository` & `ChargerProvider` read/write top-level `vehicles`, `timelineEvents`, `distanceLogs`, `maintenance`, `chargers` with no matching `firestore.rules` | **Resolved (removed)** | `lib/garage/`, `lib/providers/` (deleted) |
 | **Medium** | Release Android build signs with `debug` signing config | **Open (release blocker)** | `android/app/build.gradle.kts#L44-L49` |
 | **Low** | `LocalAuthService` falls back to unauthenticated `LocalUser` stubs when `Firebase.apps.isEmpty` | **Acceptable for tests; guard in prod** | `lib/core/services/local_auth_service.dart` |
 
@@ -62,22 +63,17 @@ match /stations/{stationId} {
 
 ## 4. Firestore & Repository Authorization Audit
 
-### 4.1 Hardcoded Admin Bypass in `AppRepository`
-- **Location**: `lib/core/services/firestore_service.dart:164`
-  ```dart
-  Future<bool> isCurrentUserAdmin() async => true;
-  ```
-- **Impact**: `StationDetailsScreen` (`lib/screens/station/station_details_screen.dart:59`) uses `isCurrentUserAdmin()` to decide whether to show the station availability editor. Because it always returns `true`, every user sees admin controls in the UI (though Firestore writes are now blocked server-side by the updated `firestore.rules`).
-- **Recommendation**: Replace with `FirebaseAuth.instance.currentUser?.getIdTokenResult()` and check `result.claims?['admin'] == true` (returning `false` when unauthenticated or when Firebase is not initialized).
+### 4.1 Admin Verification in `AppRepository` (Resolved)
+- **Location**: `lib/core/services/firestore_service.dart`
+- **Status**: Replaced hardcoded `=> true` with `FirebaseAuth.instance.currentUser?.getIdTokenResult(forceRefresh)` checking `claims?['admin'] == true` and `expirationTime` (failing closed to `false` when unauthenticated, uninitialized, or expired). `updateStationAvailability(...)` enforces `isCurrentUserAdmin()` before writing `/stations/{stationId}`.
 
-### 4.2 Unmatched Top-Level Collections
-- `GarageRepository` (`lib/garage/services/garage_repository.dart`) reads/writes top-level `vehicles`, `timelineEvents`, `distanceLogs`, and `maintenance` without user UID scoping.
-- `ChargerProvider` (`lib/providers/charger_provider.dart`) reads top-level `chargers`.
-- **Impact**: Because `firestore.rules` only matches `/users/{userId}/{document=**}` and `/stations/{stationId}`, all of those top-level paths are **denied by default** in Firestore, causing `GarageRepository` to silently fall back to local seed data.
-- **Recommendation**: Migrate `GarageRepository` data under `/users/{uid}/...` (to inherit UID isolation) and align `ChargerProvider` with `/stations/{stationId}` (or add a read-only `/chargers/{chargerId}` rule if a separate collection is intentionally maintained).
+### 4.2 Unmatched Top-Level Collections (Resolved)
+- `lib/garage/` and `lib/providers/` were removed as unreachable dead code. All active user data (`vehicles`, `chargingSessions`, `bookings`, `trips`, `paymentMethods`, `notifications`, `favorites`) is scoped under `users/{uid}/...` in `AppRepository`.
 
-### 4.3 Local-Only Mutations in `AppRepository`
-- In `lib/core/services/firestore_service.dart`, `seedDefaults()`, `updateProfile()`, and `addVehicle()` read/write Firestore (`/users/{uid}` and `/users/{uid}/vehicles/primary`), whereas `updateStationAvailability()`, `addChargingActivity()`, `createBooking()`, `saveTripPlan()`, `updateVehicleBattery()`, `deleteVehicle()`, and `updateHomeLocation()` only update in-memory lists/streams.
+### 4.3 `backend/server.js` Unauthenticated Admin & API Routes (Open)
+- **Location**: `backend/server.js`
+- **Finding**: The Express prototype server serves `GET /admin` and mutating endpoints (`POST /admin/vehicles`, `POST /admin/timeline`, `POST /admin/distance`, `POST /admin/maintenance`, `POST /api/vehicles`, `POST /api/timeline`) with no authentication, authorization, rate limiting, or CSRF protection, reading/writing `backend/data/db.json` directly.
+- **Recommendation**: Do not deploy `backend/server.js` publicly without adding authentication middleware (e.g., Firebase Admin ID token verification + `admin === true` claim check), CSRF protection, and CORS origin restrictions.
 
 ---
 

@@ -4,8 +4,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
+import '../../core/config/app_config.dart';
+import '../../models/app_notification_model.dart';
 import '../../models/booking_model.dart';
 import '../../models/charging_session_model.dart';
+import '../../models/favorite_station_model.dart';
+import '../../models/payment_method_model.dart';
 import '../../models/station_model.dart';
 import '../../models/trip_plan_model.dart';
 import '../../models/vehicle_model.dart';
@@ -34,6 +38,9 @@ class AppRepository {
   List<ChargingSessionModel> _activity = [];
   List<BookingModel> _bookings = [];
   List<TripPlanModel> _tripPlans = [];
+  List<PaymentMethodModel> _paymentMethods = [];
+  List<AppNotificationModel> _notifications = [];
+  List<FavoriteStationModel> _favorites = [];
 
   bool _isDisposed = false;
   bool get isDisposed => _isDisposed;
@@ -41,11 +48,17 @@ class AppRepository {
   final _profileController = StreamController<Map<String, dynamic>>.broadcast();
   final _vehiclesController = StreamController<List<VehicleModel>>.broadcast();
   final _stationsController = StreamController<List<StationModel>>.broadcast();
+  final _favoriteStationsController =
+      StreamController<List<StationModel>>.broadcast();
   final _activityController =
       StreamController<List<ChargingSessionModel>>.broadcast();
   final _bookingsController = StreamController<List<BookingModel>>.broadcast();
   final _tripPlansController =
       StreamController<List<TripPlanModel>>.broadcast();
+  final _paymentMethodsController =
+      StreamController<List<PaymentMethodModel>>.broadcast();
+  final _notificationsController =
+      StreamController<List<AppNotificationModel>>.broadcast();
 
   void _emit<T>(StreamController<T> controller, T value) {
     if (!_isDisposed && !controller.isClosed) {
@@ -60,12 +73,18 @@ class AppRepository {
     _activity = const <ChargingSessionModel>[];
     _bookings = const <BookingModel>[];
     _tripPlans = const <TripPlanModel>[];
+    _paymentMethods = const <PaymentMethodModel>[];
+    _notifications = const <AppNotificationModel>[];
+    _favorites = const <FavoriteStationModel>[];
 
     _emit(_profileController, _profile);
     _emit(_vehiclesController, _vehicles);
+    _emit(_favoriteStationsController, const <StationModel>[]);
     _emit(_activityController, _activity);
     _emit(_bookingsController, _bookings);
     _emit(_tripPlansController, _tripPlans);
+    _emit(_paymentMethodsController, _paymentMethods);
+    _emit(_notificationsController, _notifications);
   }
 
   /// Releases local broadcast stream controllers when the repository is no longer needed.
@@ -76,9 +95,12 @@ class AppRepository {
       _profileController.close(),
       _vehiclesController.close(),
       _stationsController.close(),
+      _favoriteStationsController.close(),
       _activityController.close(),
       _bookingsController.close(),
       _tripPlansController.close(),
+      _paymentMethodsController.close(),
+      _notificationsController.close(),
     ]);
   }
 
@@ -126,8 +148,16 @@ class AppRepository {
 
         final vehiclesSnap = await userRef.collection('vehicles').get();
         if (vehiclesSnap.docs.isNotEmpty) {
-          _vehicles = vehiclesSnap.docs
-              .map((doc) => VehicleModel.fromMap(doc.data()))
+          // Oldest first, so the dashboard's "first" vehicle is the primary one.
+          // Legacy `primary` docs have no createdAt and sort to the front.
+          final docs = vehiclesSnap.docs.toList()
+            ..sort(
+              (a, b) => ((a.data()['createdAt'] as num?) ?? 0).compareTo(
+                (b.data()['createdAt'] as num?) ?? 0,
+              ),
+            );
+          _vehicles = docs
+              .map((doc) => VehicleModel.fromMap(doc.data(), id: doc.id))
               .toList(growable: false);
         }
 
@@ -185,6 +215,42 @@ class AppRepository {
               )
               .toList(growable: false);
         }
+
+        final paymentMethodsSnap =
+            await userRef.collection('paymentMethods').get();
+        if (paymentMethodsSnap.docs.isNotEmpty) {
+          _paymentMethods = paymentMethodsSnap.docs
+              .map((doc) => PaymentMethodModel.fromMap(doc.data(), id: doc.id))
+              .toList(growable: false);
+        }
+
+        final notificationsSnap = await userRef
+            .collection('notifications')
+            .orderBy('createdAt', descending: true)
+            .limit(50)
+            .get();
+        if (notificationsSnap.docs.isNotEmpty) {
+          _notifications = notificationsSnap.docs
+              .map(
+                (doc) => AppNotificationModel.fromMap(doc.data(), id: doc.id),
+              )
+              .toList(growable: false);
+        }
+
+        final favoritesSnap = await userRef
+            .collection('favorites')
+            .orderBy('createdAt', descending: true)
+            .get();
+        if (favoritesSnap.docs.isNotEmpty) {
+          _favorites = favoritesSnap.docs
+              .map(
+                (doc) => FavoriteStationModel.fromMap({
+                  ...doc.data(),
+                  'favoriteId': doc.id,
+                }),
+              )
+              .toList(growable: false);
+        }
       } catch (_) {
         // Fall back to cached/local state on network or permission error.
       }
@@ -192,9 +258,12 @@ class AppRepository {
     _emit(_profileController, _profile);
     _emit(_vehiclesController, _vehicles);
     _emit(_stationsController, _stations);
+    _emit(_favoriteStationsController, _computeFavoriteStations());
     _emit(_activityController, _activity);
     _emit(_bookingsController, _bookings);
     _emit(_tripPlansController, _tripPlans);
+    _emit(_paymentMethodsController, _paymentMethods);
+    _emit(_notificationsController, _notifications);
   }
 
   Stream<Map<String, dynamic>> watchProfile() async* {
@@ -207,9 +276,92 @@ class AppRepository {
     yield* _vehiclesController.stream;
   }
 
+  List<StationModel> _computeFavoriteStations() {
+    if (_favorites.isEmpty) return const <StationModel>[];
+    final stationById = {for (final s in _stations) s.id: s};
+    return _favorites
+        .map(
+          (fav) =>
+              stationById[fav.stationId] ??
+              StationModel(
+                id: fav.stationId,
+                name: fav.stationName,
+                address: 'Saved favorite',
+                distanceKm: 0,
+                latitude: AppConfig.fallbackLatitude,
+                longitude: AppConfig.fallbackLongitude,
+              ),
+        )
+        .toList(growable: false);
+  }
+
   Stream<List<StationModel>> watchFavoriteStations() async* {
-    yield _stations;
-    yield* _stationsController.stream;
+    yield _computeFavoriteStations();
+    yield* _favoriteStationsController.stream;
+  }
+
+  bool isFavoriteStation(String stationId) {
+    return _favorites.any((f) => f.stationId == stationId);
+  }
+
+  Future<void> addFavoriteStation(StationModel station) async {
+    if (_isDisposed) return;
+    final uid = _activeUid;
+    final fav = FavoriteStationModel(
+      favoriteId: station.id,
+      userId: uid ?? '',
+      stationId: station.id,
+      stationName: station.name,
+      createdAt: DateTime.now(),
+    );
+
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('favorites')
+            .doc(station.id)
+            .set(fav.toMap(), SetOptions(merge: true));
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
+
+    _favorites = [
+      fav,
+      ..._favorites.where((f) => f.stationId != station.id),
+    ];
+    _emit(_favoriteStationsController, _computeFavoriteStations());
+  }
+
+  Future<void> removeFavoriteStation(String stationId) async {
+    if (_isDisposed) return;
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('favorites')
+            .doc(stationId)
+            .delete();
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
+
+    _favorites = _favorites
+        .where((f) => f.stationId != stationId)
+        .toList(growable: false);
+    _emit(_favoriteStationsController, _computeFavoriteStations());
+  }
+
+  Future<void> toggleFavoriteStation(StationModel station) {
+    if (isFavoriteStation(station.id)) {
+      return removeFavoriteStation(station.id);
+    }
+    return addFavoriteStation(station);
   }
 
   Stream<List<StationModel>> watchStations() async* {
@@ -415,7 +567,16 @@ class AppRepository {
     _emit(_activityController, _activity);
   }
 
-  Future<void> addVehicle({
+  int _vehicleIdSeq = 0;
+
+  String _newVehicleId() {
+    _vehicleIdSeq++;
+    return '${DateTime.now().microsecondsSinceEpoch}$_vehicleIdSeq';
+  }
+
+  /// Adds a vehicle as its own document under `users/{uid}/vehicles/{id}`.
+  /// Returns the new document id.
+  Future<String> addVehicle({
     String? userId,
     required String model,
     required String plate,
@@ -428,14 +589,16 @@ class AppRepository {
     String? batteryVoltage,
     String? connectorType,
   }) async {
-    if (_isDisposed) return;
+    if (_isDisposed) return '';
     final resolvedVoltage = batteryVoltage ?? battery ?? '';
     final resolvedConnector = connectorType ?? connector ?? '';
     final resolvedBrand = (company?.trim().isNotEmpty == true)
         ? company!.trim()
         : model.trim().split(RegExp(r'\s+')).first;
+    final id = _newVehicleId();
 
     final next = VehicleModel(
+      id: id,
       model: model,
       plate: plate,
       batteryPercent: batteryPercent,
@@ -449,93 +612,100 @@ class AppRepository {
           .collection('users')
           .doc(uid)
           .collection('vehicles')
-          .doc('primary')
+          .doc(id)
           .set({
             'uid': uid,
             'vehicle': vehicle ?? model,
-            'vehicleType': vehicleType ?? plate,
+            'vehicleType': vehicleType ?? '',
             'brand': resolvedBrand,
             'model': model,
             'plate': plate,
             'batteryPercent': batteryPercent,
             'batteryVoltage': resolvedVoltage,
             'connectorType': resolvedConnector,
+            'createdAt': DateTime.now().millisecondsSinceEpoch,
             'updatedAt': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
+          });
     }
 
-    // Update existing profile in-place rather than creating duplicate entries.
-    final remaining = _vehicles.where((v) => v.model != model).toList();
-    _vehicles = [next, ...remaining];
+    _vehicles = [..._vehicles, next];
+    _emit(_vehiclesController, _vehicles);
+    return id;
+  }
+
+  /// Edits a vehicle. Only the fields passed (non-null) are changed.
+  Future<void> updateVehicle({
+    required String vehicleId,
+    String? model,
+    String? plate,
+    int? batteryPercent,
+    String? batteryVoltage,
+    String? connectorType,
+  }) async {
+    if (_isDisposed) return;
+    final index = _vehicles.indexWhere((v) => v.id == vehicleId);
+    if (index < 0) return;
+
+    final clampedBattery = batteryPercent?.clamp(0, 100);
+    final updated = _vehicles[index].copyWith(
+      model: model,
+      plate: plate,
+      batteryPercent: clampedBattery,
+      batteryVoltage: batteryVoltage,
+      connectorType: connectorType,
+    );
+
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('vehicles')
+            .doc(vehicleId)
+            .set({
+              'model': updated.model,
+              'plate': updated.plate,
+              'batteryPercent': updated.batteryPercent,
+              'batteryVoltage': updated.batteryVoltage,
+              'connectorType': updated.connectorType,
+              'updatedAt': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
+
+    final list = [..._vehicles];
+    list[index] = updated;
+    _vehicles = list;
     _emit(_vehiclesController, _vehicles);
   }
 
   Future<void> updateVehicleBattery({
-    required String plate,
+    required String vehicleId,
     required int batteryPercent,
-  }) async {
-    if (_isDisposed) return;
-    final clamped = batteryPercent.clamp(0, 100);
-    final uid = _activeUid;
-    if (uid != null) {
-      try {
-        final vehiclesRef = FirebaseFirestore.instance
-            .collection('users')
-            .doc(uid)
-            .collection('vehicles');
-        final matches = await vehiclesRef.where('plate', isEqualTo: plate).get();
-        if (matches.docs.isNotEmpty) {
-          for (final doc in matches.docs) {
-            await doc.reference.set({
-              'batteryPercent': clamped,
-              'updatedAt': FieldValue.serverTimestamp(),
-            }, SetOptions(merge: true));
-          }
-        } else {
-          await vehiclesRef.doc('primary').set({
-            'batteryPercent': clamped,
-            'updatedAt': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
-        }
-      } catch (_) {
-        // Keep local cache updated offline.
-      }
-    }
-    _vehicles = _vehicles
-        .map(
-          (v) => v.plate == plate
-              ? VehicleModel(
-                  model: v.model,
-                  plate: v.plate,
-                  batteryPercent: clamped,
-                  batteryVoltage: v.batteryVoltage,
-                  connectorType: v.connectorType,
-                )
-              : v,
-        )
-        .toList(growable: false);
-    _emit(_vehiclesController, _vehicles);
+  }) {
+    return updateVehicle(vehicleId: vehicleId, batteryPercent: batteryPercent);
   }
 
-  Future<void> deleteVehicle({required String plate}) async {
+  Future<void> deleteVehicle({required String vehicleId}) async {
     if (_isDisposed) return;
     final uid = _activeUid;
     if (uid != null) {
       try {
-        final vehiclesRef = FirebaseFirestore.instance
+        await FirebaseFirestore.instance
             .collection('users')
             .doc(uid)
-            .collection('vehicles');
-        final matches = await vehiclesRef.where('plate', isEqualTo: plate).get();
-        for (final doc in matches.docs) {
-          await doc.reference.delete();
-        }
+            .collection('vehicles')
+            .doc(vehicleId)
+            .delete();
       } catch (_) {
         // Keep local cache updated offline.
       }
     }
     _vehicles = _vehicles
-        .where((v) => v.plate != plate)
+        .where((v) => v.id != vehicleId)
         .toList(growable: false);
     _emit(_vehiclesController, _vehicles);
   }
@@ -624,5 +794,120 @@ class AppRepository {
     }
     _tripPlans = [trip, ..._tripPlans.where((t) => t.tripId != trip.tripId)];
     _emit(_tripPlansController, _tripPlans);
+  }
+
+  Stream<List<PaymentMethodModel>> watchPaymentMethods() async* {
+    yield _paymentMethods;
+    yield* _paymentMethodsController.stream;
+  }
+
+  Future<void> addPaymentMethod(PaymentMethodModel method) async {
+    if (_isDisposed) return;
+    PaymentMethodModel.validateSafe(method);
+
+    final id = method.id.isNotEmpty
+        ? method.id
+        : 'pm-${DateTime.now().microsecondsSinceEpoch}';
+    final safeMethod = method.copyWith(
+      id: id,
+      createdAt: method.createdAt ?? DateTime.now(),
+    );
+
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('paymentMethods')
+            .doc(id)
+            .set(safeMethod.toMap(), SetOptions(merge: true));
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
+
+    final existing = safeMethod.isDefault
+        ? _paymentMethods
+            .where((m) => m.id != id)
+            .map((m) => m.copyWith(isDefault: false))
+        : _paymentMethods.where((m) => m.id != id);
+    _paymentMethods = [safeMethod, ...existing];
+    _emit(_paymentMethodsController, _paymentMethods);
+  }
+
+  Future<void> removePaymentMethod(String id) async {
+    if (_isDisposed) return;
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('paymentMethods')
+            .doc(id)
+            .delete();
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
+
+    _paymentMethods = _paymentMethods
+        .where((m) => m.id != id)
+        .toList(growable: false);
+    _emit(_paymentMethodsController, _paymentMethods);
+  }
+
+  Stream<List<AppNotificationModel>> watchNotifications() async* {
+    yield _notifications;
+    yield* _notificationsController.stream;
+  }
+
+  Future<void> addNotification(AppNotificationModel notification) async {
+    if (_isDisposed) return;
+    final id = notification.notificationId.isNotEmpty
+        ? notification.notificationId
+        : 'notif-${DateTime.now().microsecondsSinceEpoch}';
+    final entry = notification.copyWith(notificationId: id);
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('notifications')
+            .doc(id)
+            .set(entry.toMap(), SetOptions(merge: true));
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
+    _notifications = [
+      entry,
+      ..._notifications.where((n) => n.notificationId != id),
+    ];
+    _emit(_notificationsController, _notifications);
+  }
+
+  Future<void> markNotificationRead(String id) async {
+    if (_isDisposed) return;
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('notifications')
+            .doc(id)
+            .set({'isRead': true}, SetOptions(merge: true));
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
+
+    _notifications = _notifications
+        .map((n) => n.notificationId == id ? n.copyWith(isRead: true) : n)
+        .toList(growable: false);
+    _emit(_notificationsController, _notifications);
   }
 }

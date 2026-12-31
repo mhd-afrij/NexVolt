@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -7,20 +9,25 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/data_availability.dart';
 import '../../core/services/firestore_service.dart';
 import '../../models/station_model.dart';
+import '../../widgets/charger_type_chip.dart';
 import '../../widgets/data_availability_badge.dart';
+import '../../widgets/nexvolt_ui.dart';
 import '../../widgets/shad_feedback.dart';
+import 'widgets/station_availability_dialog.dart';
+import 'widgets/station_ports_section.dart';
 
 class StationDetailsScreen extends StatefulWidget {
   const StationDetailsScreen({
     super.key,
     required this.repository,
     this.station,
+    this.stationId,
     this.mainTabIndex = 0,
   });
 
   final AppRepository repository;
-
   final StationModel? station;
+  final String? stationId;
   final int mainTabIndex;
 
   @override
@@ -28,33 +35,86 @@ class StationDetailsScreen extends StatefulWidget {
 }
 
 class _StationDetailsScreenState extends State<StationDetailsScreen> {
-  static const Color bg = AppColors.backgroundTop;
-  static const Color card = AppColors.cardBackground;
-  static const Color surface = AppColors.cardBackgroundElevated;
-  static const Color primary = AppColors.primary;
-  static const Color secondary = AppColors.accent;
-  static const Color warning = AppColors.warning;
-  static const Color textWhite = AppColors.textPrimary;
-  static const Color textGrey = AppColors.textSecondary;
-
-  static const tabs = ['Overview', 'View', 'Reserve', 'Reviews'];
-  static const ports = <_PortData>[
-    _PortData(type: 'CCS2', status: 'Available', price: 'LKR 68 / kWh'),
-    _PortData(type: 'CHAdeMO', status: 'Busy', price: 'LKR 62 / kWh'),
-    _PortData(type: 'Type 2', status: 'Available', price: 'LKR 54 / kWh'),
+  static const tabs = ['Overview', 'Ports', 'Reserve', 'Reviews'];
+  static const ports = <StationPortData>[
+    StationPortData(
+      type: 'CCS2',
+      availability: StationAvailabilityStatus.available,
+      price: 'LKR 68 / kWh',
+      powerKw: 150,
+    ),
+    StationPortData(
+      type: 'CHAdeMO',
+      availability: StationAvailabilityStatus.limited,
+      price: 'LKR 62 / kWh',
+      powerKw: 50,
+    ),
+    StationPortData(
+      type: 'Type 2',
+      availability: StationAvailabilityStatus.available,
+      price: 'LKR 54 / kWh',
+      powerKw: 22,
+    ),
   ];
 
-  int selectedTab = 0;
-  bool isFavorite = false;
+  int _selectedTab = 0;
+  String _selectedPortType = 'CCS2';
+  bool _isFavorite = false;
   bool _isAdmin = false;
   bool _checkingAdmin = true;
   StationModel? _activeStation;
+  StreamSubscription<List<StationModel>>? _stationSub;
 
   @override
   void initState() {
     super.initState();
     _activeStation = widget.station;
     _loadAdminState();
+    _watchStationIfNeeded();
+  }
+
+  @override
+  void dispose() {
+    _stationSub?.cancel();
+    super.dispose();
+  }
+
+  void _watchStationIfNeeded() {
+    final targetId = widget.stationId ?? widget.station?.id;
+    if (targetId != null && targetId.trim().isNotEmpty) {
+      _isFavorite = widget.repository.isFavoriteStation(targetId);
+    }
+    if (targetId == null || targetId.trim().isEmpty) return;
+
+    _stationSub = widget.repository.watchStations().listen((stations) {
+      for (final s in stations) {
+        if (s.id == targetId) {
+          if (mounted) {
+            setState(() {
+              _activeStation = s;
+              _isFavorite = widget.repository.isFavoriteStation(s.id);
+            });
+          }
+          break;
+        }
+      }
+    }, onError: (_) {});
+  }
+
+  Future<void> _toggleFavorite(StationModel? station) async {
+    if (station == null) {
+      setState(() => _isFavorite = !_isFavorite);
+      return;
+    }
+    await widget.repository.toggleFavoriteStation(station);
+    if (!mounted) return;
+    final fav = widget.repository.isFavoriteStation(station.id);
+    setState(() => _isFavorite = fav);
+    ShadToast.show(
+      context,
+      title: fav ? 'Added to favorites.' : 'Removed from favorites.',
+      variant: ShadVariant.success,
+    );
   }
 
   Future<void> _loadAdminState() async {
@@ -70,158 +130,98 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
     final station = _activeStation ?? widget.station;
     if (station == null) return;
 
-    final availableController = TextEditingController(
-      text: station.availableSlots?.toString() ?? '',
-    );
-    final totalController = TextEditingController(
-      text: station.totalSlots?.toString() ?? '',
-    );
-    final statusController = TextEditingController(
-      text: station.status ?? (station.isAvailable ? 'active' : 'inactive'),
-    );
-    final formKey = GlobalKey<FormState>();
-
-    try {
-      final shouldSave = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) {
-          return AlertDialog(
-            backgroundColor: surface,
-            surfaceTintColor: Colors.transparent,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: Color(0x1FFFFFFF)),
-            ),
-            title: const Text('Update Availability'),
-            content: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextFormField(
-                    controller: availableController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Available slots',
-                    ),
-                    validator: (value) {
-                      if (int.tryParse(value ?? '') == null) {
-                        return 'Enter a valid number';
-                      }
-                      return null;
-                    },
-                  ),
-                  TextFormField(
-                    controller: totalController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Total slots'),
-                    validator: (value) {
-                      if (int.tryParse(value ?? '') == null) {
-                        return 'Enter a valid number';
-                      }
-                      return null;
-                    },
-                  ),
-                  TextFormField(
-                    controller: statusController,
-                    decoration: const InputDecoration(labelText: 'Status'),
-                    validator: (value) {
-                      if ((value ?? '').trim().isEmpty) {
-                        return 'Status is required';
-                      }
-                      return null;
-                    },
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () {
-                  if (formKey.currentState?.validate() ?? false) {
-                    Navigator.of(dialogContext).pop(true);
-                  }
-                },
-                child: const Text('Save'),
-              ),
-            ],
-          );
-        },
-      );
-
-      if (shouldSave != true) {
-        return;
-      }
-
-      final availableSlots = int.parse(availableController.text.trim());
-      final totalSlots = int.parse(totalController.text.trim());
-      if (availableSlots > totalSlots) {
+    final updated = await showStationAvailabilityDialog(
+      context: context,
+      repository: widget.repository,
+      station: station,
+      onAdminRevoked: () {
         if (mounted) {
-          ShadToast.show(
-            context,
-            title: 'Available slots cannot exceed total slots.',
-            variant: ShadVariant.warning,
-          );
+          setState(() => _isAdmin = false);
         }
-        return;
-      }
+      },
+    );
+    if (updated != null && mounted) {
+      setState(() => _activeStation = updated);
+    }
+  }
 
-      try {
-        await widget.repository.updateStationAvailability(
-          stationId: station.id,
-          availableSlots: availableSlots,
-          totalSlots: totalSlots,
-          status: statusController.text.trim(),
-        );
-      } catch (e) {
-        final stillAdmin = await widget.repository.refreshAdminClaims();
-        if (!mounted) return;
-        setState(() => _isAdmin = stillAdmin);
-        ShadToast.show(
-          context,
-          title: stillAdmin
-              ? 'Unable to update station availability.'
-              : 'Admin authorization required.',
-          variant: ShadVariant.destructive,
-        );
-        return;
-      }
+  void _openReserveFlow(StationModel? station, String stationName) {
+    context.push(
+      '/reserve-slot',
+      extra: <String, dynamic>{
+        'station': station,
+        'stationId': station?.id ?? widget.stationId,
+        'stationName': stationName,
+        'chargerType': _selectedPortType,
+        'amountLkr': 350.0,
+      },
+    );
+  }
 
-      if (!mounted) return;
-      setState(() {
-        _activeStation = station.copyWith(
-          availableSlots: availableSlots,
-          totalSlots: totalSlots,
-          status: statusController.text.trim(),
-        );
-      });
-
+  Future<void> _openGoogleMaps(StationModel? station) async {
+    if (station == null) {
       ShadToast.show(
         context,
-        title: 'Availability updated.',
-        variant: ShadVariant.success,
+        title: 'Station coordinates are unavailable.',
+        variant: ShadVariant.warning,
       );
-    } finally {
-      availableController.dispose();
-      totalController.dispose();
-      statusController.dispose();
+      return;
+    }
+
+    final googleMapsUri = AppConfig.googleMapsSearchUri(
+      latitude: station.latitude,
+      longitude: station.longitude,
+      placeName: station.name,
+    );
+
+    if (await canLaunchUrl(googleMapsUri)) {
+      await launchUrl(googleMapsUri);
+    } else if (mounted) {
+      ShadToast.show(
+        context,
+        title: 'Could not open Google Maps',
+        variant: ShadVariant.destructive,
+      );
+    }
+  }
+
+  void _navigateToNearbyStations() {
+    context.push('/stations?tab=${widget.mainTabIndex}');
+  }
+
+  void _goToMainTab(int index) {
+    switch (index) {
+      case 0:
+        context.go('/home');
+        break;
+      case 1:
+        context.go('/stations');
+        break;
+      case 2:
+        context.go('/planner');
+        break;
+      case 3:
+        context.go('/garage');
+        break;
+      case 4:
+        context.go('/account');
+        break;
+      default:
+        context.go('/home');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final station = _activeStation ?? widget.station;
-    final stationName = station?.name ?? 'Tesla Station';
-    final stationAddress = station?.address ?? 'Hanover St.24';
-    final distance =
-        '${(station?.distanceKm ?? 2.4).toStringAsFixed(1)} km away';
+    final stationName = station?.name ?? 'Station Details';
+    final stationAddress = station?.address ?? 'Location details unavailable';
+    final distance = station != null
+        ? '${station.distanceKm.toStringAsFixed(1)} km away'
+        : 'Distance unavailable';
 
     return Scaffold(
-      backgroundColor: bg,
+      backgroundColor: AppColors.backgroundTop,
       bottomNavigationBar: SafeArea(
         top: false,
         child: Column(
@@ -234,17 +234,14 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
                   Expanded(
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: primary,
-                        foregroundColor: bg,
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.backgroundTop,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      onPressed: () {
-                        context.push('/reserve-slot');
-                      },
-
+                      onPressed: () => _openReserveFlow(station, stationName),
                       child: const Text('Reserve a Slot'),
                     ),
                   ),
@@ -252,17 +249,14 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
                   Expanded(
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: primary,
-                        side: const BorderSide(color: textWhite),
+                        foregroundColor: AppColors.primary,
+                        side: const BorderSide(color: AppColors.textPrimary),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      onPressed: () {
-                        context.push('/scan');
-                      },
-
+                      onPressed: () => context.push('/scan'),
                       child: const Text('Start Charging with QR'),
                     ),
                   ),
@@ -281,8 +275,8 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
                   width: double.infinity,
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: primary,
-                      side: const BorderSide(color: primary),
+                      foregroundColor: AppColors.primary,
+                      side: const BorderSide(color: AppColors.primary),
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
@@ -318,6 +312,11 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
                       label: 'Home',
                     ),
                     NavigationDestination(
+                      icon: Icon(Icons.ev_station_outlined),
+                      selectedIcon: Icon(Icons.ev_station),
+                      label: 'Stations',
+                    ),
+                    NavigationDestination(
                       icon: Icon(Icons.alt_route_outlined),
                       selectedIcon: Icon(Icons.alt_route),
                       label: 'Planner',
@@ -326,11 +325,6 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
                       icon: Icon(Icons.directions_car_outlined),
                       selectedIcon: Icon(Icons.directions_car),
                       label: 'Garage',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.calendar_today_outlined),
-                      selectedIcon: Icon(Icons.calendar_today),
-                      label: 'Booking',
                     ),
                     NavigationDestination(
                       icon: Icon(Icons.person_outline),
@@ -349,60 +343,70 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [bg, AppColors.backgroundBottom],
+            colors: [AppColors.backgroundTop, AppColors.backgroundBottom],
           ),
         ),
         child: SafeArea(
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(10, 12, 10, 8),
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: List.generate(tabs.length, (index) {
-                    final active = selectedTab == index;
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => setState(() => selectedTab = index),
-                      child: SizedBox(
-                        width: 82,
-                        child: Column(
-                          children: [
-                            Text(
-                              tabs[index],
-                              style: TextStyle(
-                                color: active ? primary : textGrey,
-                                fontWeight: active
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                fontSize: 12,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 220),
-                              curve: Curves.easeOut,
-                              width: active ? 34 : 0,
-                              height: 2,
-                              decoration: BoxDecoration(
-                                color: primary,
-                                borderRadius: BorderRadius.circular(999),
-                                boxShadow: active
-                                    ? const [
-                                        BoxShadow(
-                                          color: Color(0x6622C55E),
-                                          blurRadius: 12,
-                                          spreadRadius: 1,
-                                        ),
-                                      ]
-                                    : const [],
-                              ),
-                            ),
-                          ],
-                        ),
+                  children: [
+                    IconButton(
+                      tooltip: 'Back',
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      icon: const Icon(
+                        Icons.arrow_back_rounded,
+                        color: AppColors.textPrimary,
                       ),
-                    );
-                  }),
+                    ),
+                    Expanded(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: List.generate(tabs.length, (index) {
+                          final active = _selectedTab == index;
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => setState(() => _selectedTab = index),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 6,
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    tabs[index],
+                                    style: TextStyle(
+                                      color: active
+                                          ? AppColors.primary
+                                          : AppColors.textSecondary,
+                                      fontWeight: active
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  AnimatedContainer(
+                                    duration: const Duration(milliseconds: 220),
+                                    curve: Curves.easeOut,
+                                    width: active ? 28 : 0,
+                                    height: 2,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primary,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Expanded(
@@ -411,280 +415,26 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
-                        child: SizedBox(
-                          height: 220,
-                          width: double.infinity,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              Container(
-                                decoration: const BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      AppColors.cardBackgroundElevated,
-                                      AppColors.backgroundBottom,
-                                    ],
-                                  ),
-                                ),
-                                alignment: Alignment.center,
-                                child: const Icon(
-                                  Icons.ev_station,
-                                  color: textGrey,
-                                  size: 48,
-                                ),
-                              ),
-                              const DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.bottomCenter,
-                                    end: Alignment.topCenter,
-                                    colors: [
-                                      Color(0xE6020617),
-                                      Colors.transparent,
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              Positioned(
-                                top: 12,
-                                right: 12,
-                                child: Material(
-                                  color: card.withValues(alpha: 0.67),
-                                  shape: const CircleBorder(),
-                                  child: InkWell(
-                                    customBorder: const CircleBorder(),
-                                    onTap: () {
-                                      setState(() => isFavorite = !isFavorite);
-                                    },
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(10),
-                                      child: Icon(
-                                        isFavorite
-                                            ? Icons.favorite
-                                            : Icons.favorite_border,
-                                        color: isFavorite ? warning : textWhite,
-                                        size: 18,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const Positioned(
-                                top: 12,
-                                left: 12,
-                                child: _RatingBadge(),
-                              ),
-                            ],
-                          ),
-                        ),
+                      _StationHeroBanner(
+                        isFavorite: _isFavorite,
+                        onToggleFavorite: () => _toggleFavorite(station),
                       ),
                       const SizedBox(height: 12),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: surface.withValues(alpha: 0.7),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: primary.withValues(alpha: 0.2),
-                          ),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x80000000),
-                              blurRadius: 30,
-                              offset: Offset(0, 10),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              stationName,
-                              style: const TextStyle(
-                                color: textWhite,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            DataAvailabilityBadge(
-                              state: station == null
-                                  ? DataAvailabilityState.unavailable
-                                  : (station.hasAvailability
-                                        ? DataAvailabilityState.live
-                                        : DataAvailabilityState.unavailable),
-                              detail: station == null
-                                  ? 'Station record unavailable — showing placeholder preview'
-                                  : (station.hasAvailability
-                                        ? 'Slot count from Firestore station record'
-                                        : 'Live slot telemetry unavailable for this station'),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              stationAddress,
-                              style: const TextStyle(
-                                color: textGrey,
-                                fontSize: 13,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                Text(
-                                  distance,
-                                  style: const TextStyle(
-                                    color: secondary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                const Row(
-                                  children: [
-                                    Icon(
-                                      Icons.star,
-                                      size: 14,
-                                      color: AppColors.star,
-                                    ),
-                                    Icon(
-                                      Icons.star,
-                                      size: 14,
-                                      color: AppColors.star,
-                                    ),
-                                    Icon(
-                                      Icons.star,
-                                      size: 14,
-                                      color: AppColors.star,
-                                    ),
-                                    Icon(
-                                      Icons.star,
-                                      size: 14,
-                                      color: AppColors.star,
-                                    ),
-                                    Icon(
-                                      Icons.star_half,
-                                      size: 14,
-                                      color: AppColors.star,
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            if (station != null && station.hasAvailability) ...[
-                              const SizedBox(height: 10),
-                              Text(
-                                station.availabilityLabel,
-                                style: const TextStyle(
-                                  color: secondary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
+                      _StationHeaderCard(
+                        station: station,
+                        stationName: stationName,
+                        stationAddress: stationAddress,
+                        distance: distance,
                       ),
                       const SizedBox(height: 14),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: const [
-                          Text(
-                            'Charger ports',
-                            style: TextStyle(
-                              color: textWhite,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                            ),
-                          ),
-                          DataAvailabilityBadge(
-                            state: DataAvailabilityState.demo,
-                            detail:
-                                'Sample port tariffs — live OCPP port telemetry unavailable',
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      ListView.builder(
-                        itemCount: ports.length,
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemBuilder: (context, index) {
-                          return _PortCard(port: ports[index]);
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: AppColors.cardBackgroundElevated,
-                          borderRadius: BorderRadius.circular(20),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x99000000),
-                              blurRadius: 40,
-                              offset: Offset(0, 15),
-                            ),
-                          ],
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(20),
-                          child: SizedBox(
-                            height: 210,
-                            child: Stack(
-                              children: [
-                                Positioned.fill(
-                                  child: Container(
-                                    decoration: const BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
-                                        colors: [
-                                          surface,
-                                          AppColors.backgroundBottom,
-                                        ],
-                                      ),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: const Icon(
-                                      Icons.map_outlined,
-                                      color: textGrey,
-                                      size: 44,
-                                    ),
-                                  ),
-                                ),
-                                Positioned(
-                                  left: 12,
-                                  bottom: 12,
-                                  child: FilledButton.icon(
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: primary,
-                                      foregroundColor: bg,
-                                    ),
-                                    onPressed: _openGoogleMaps,
-                                    icon: const Icon(Icons.navigation),
-                                    label: const Text('Navigate'),
-                                  ),
-                                ),
-                                Positioned(
-                                  right: 12,
-                                  bottom: 12,
-                                  child: OutlinedButton.icon(
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: textWhite,
-                                      side: const BorderSide(color: textGrey),
-                                    ),
-                                    onPressed: _navigateToNearbyStations,
-                                    icon: const Icon(Icons.ev_station),
-                                    label: const Text('Nearby stations'),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+                      if (_selectedTab == 0)
+                        _buildOverviewSection(station)
+                      else if (_selectedTab == 1)
+                        _buildPortsSection()
+                      else if (_selectedTab == 2)
+                        _buildReserveSection(station, stationName)
+                      else
+                        _buildReviewsSection(),
                       const SizedBox(height: 14),
                     ],
                   ),
@@ -697,37 +447,385 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
     );
   }
 
-  Future<void> _openGoogleMaps() async {
-    final station = widget.station;
-    if (station == null) return;
-
-    final lat = station.latitude;
-    final lng = station.longitude;
-    final googleMapsUri = AppConfig.googleMapsSearchUri(
-      latitude: lat,
-      longitude: lng,
-      placeName: station.name,
+  Widget _buildOverviewSection(StationModel? station) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildPortsHeader(),
+        const SizedBox(height: 8),
+        ...ports.map(
+          (port) => StationPortCard(
+            port: port,
+            isSelected: _selectedPortType == port.type,
+            onTap: () => setState(() => _selectedPortType = port.type),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          decoration: BoxDecoration(
+            color: AppColors.cardBackgroundElevated,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x99000000),
+                blurRadius: 40,
+                offset: Offset(0, 15),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: SizedBox(
+              height: 180,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Container(
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            AppColors.cardBackgroundElevated,
+                            AppColors.backgroundBottom,
+                          ],
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.map_outlined,
+                        color: AppColors.textSecondary,
+                        size: 44,
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 12,
+                    bottom: 12,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.backgroundTop,
+                      ),
+                      onPressed: () => _openGoogleMaps(station),
+                      icon: const Icon(Icons.navigation),
+                      label: const Text('Navigate'),
+                    ),
+                  ),
+                  Positioned(
+                    right: 12,
+                    bottom: 12,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.textPrimary,
+                        side: const BorderSide(color: AppColors.textSecondary),
+                      ),
+                      onPressed: _navigateToNearbyStations,
+                      icon: const Icon(Icons.ev_station),
+                      label: const Text('Nearby stations'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
-
-    if (await canLaunchUrl(googleMapsUri)) {
-      await launchUrl(googleMapsUri);
-    } else {
-      if (mounted) {
-        ShadToast.show(
-          context,
-          title: 'Could not open Google Maps',
-          variant: ShadVariant.destructive,
-        );
-      }
-    }
   }
 
-  void _navigateToNearbyStations() {
-    context.push('/stations?tab=${widget.mainTabIndex}');
+  Widget _buildPortsSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildPortsHeader(),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: ports
+              .map(
+                (port) => ChargerTypeChip(
+                  type: port.type,
+                  isSelected: _selectedPortType == port.type,
+                  onTap: () => setState(() => _selectedPortType = port.type),
+                ),
+              )
+              .toList(),
+        ),
+        const SizedBox(height: 12),
+        ...ports.map(
+          (port) => StationPortCard(
+            port: port,
+            isSelected: _selectedPortType == port.type,
+            onTap: () => setState(() => _selectedPortType = port.type),
+          ),
+        ),
+      ],
+    );
   }
 
-  void _goToMainTab(int index) {
-    context.go('/home');
+  Widget _buildReserveSection(StationModel? station, String stationName) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Quick Slot Reservation',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Selected connector: $_selectedPortType',
+            style: const TextStyle(color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Reservation fee: LKR 350 (energy billed separately per kWh).',
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () => _openReserveFlow(station, stationName),
+              icon: const Icon(Icons.calendar_today_rounded, size: 18),
+              label: const Text('Choose Date & Time'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReviewsSection() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DataAvailabilityBadge(
+            state: DataAvailabilityState.unavailable,
+            detail: 'Driver reviews service is not yet connected',
+          ),
+          SizedBox(height: 12),
+          Text(
+            'No driver reviews yet',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
+            ),
+          ),
+          SizedBox(height: 4),
+          Text(
+            'Verified charging session reviews will appear here once station feedback is enabled.',
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPortsHeader() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: const [
+        Text(
+          'Charger ports',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w700,
+            fontSize: 14,
+          ),
+        ),
+        DataAvailabilityBadge(
+          state: DataAvailabilityState.demo,
+          detail: 'Sample port tariffs — live OCPP port telemetry unavailable',
+        ),
+      ],
+    );
+  }
+}
+
+class _StationHeroBanner extends StatelessWidget {
+  const _StationHeroBanner({
+    required this.isFavorite,
+    required this.onToggleFavorite,
+  });
+
+  final bool isFavorite;
+  final VoidCallback onToggleFavorite;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: SizedBox(
+        height: 190,
+        width: double.infinity,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    AppColors.cardBackgroundElevated,
+                    AppColors.backgroundBottom,
+                  ],
+                ),
+              ),
+              alignment: Alignment.center,
+              child: const Icon(
+                Icons.ev_station,
+                color: AppColors.textSecondary,
+                size: 48,
+              ),
+            ),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: [Color(0xE6020617), Colors.transparent],
+                ),
+              ),
+            ),
+            Positioned(
+              top: 12,
+              right: 12,
+              child: Material(
+                color: AppColors.cardBackground.withValues(alpha: 0.67),
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: onToggleFavorite,
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Icon(
+                      isFavorite ? Icons.favorite : Icons.favorite_border,
+                      color: isFavorite
+                          ? AppColors.warning
+                          : AppColors.textPrimary,
+                      size: 18,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const Positioned(top: 12, left: 12, child: _RatingBadge()),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StationHeaderCard extends StatelessWidget {
+  const _StationHeaderCard({
+    required this.station,
+    required this.stationName,
+    required this.stationAddress,
+    required this.distance,
+  });
+
+  final StationModel? station;
+  final String stationName;
+  final String stationAddress;
+  final String distance;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.cardBackgroundElevated.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x80000000),
+            blurRadius: 30,
+            offset: Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            stationName,
+            style: const TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 6),
+          DataAvailabilityBadge(
+            state: station == null
+                ? DataAvailabilityState.unavailable
+                : (station!.hasAvailability
+                    ? DataAvailabilityState.live
+                    : DataAvailabilityState.unavailable),
+            detail: station == null
+                ? 'Station record unavailable'
+                : (station!.hasAvailability
+                    ? 'Slot count from Firestore station record'
+                    : 'Live slot telemetry unavailable for this station'),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            stationAddress,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                distance,
+                style: const TextStyle(
+                  color: AppColors.accent,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (station != null)
+                StatusBadge(
+                  label: station!.availabilityLabel,
+                  color: station!.availabilityStatus.color,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -739,7 +837,7 @@ class _RatingBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: _StationDetailsScreenState.card.withValues(alpha: 0.8),
+        color: AppColors.cardBackground.withValues(alpha: 0.8),
         borderRadius: BorderRadius.circular(999),
       ),
       child: const Row(
@@ -749,121 +847,11 @@ class _RatingBadge extends StatelessWidget {
           Text(
             '4.8',
             style: TextStyle(
-              color: _StationDetailsScreenState.textWhite,
+              color: AppColors.textPrimary,
               fontWeight: FontWeight.w700,
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _PortData {
-  const _PortData({
-    required this.type,
-    required this.status,
-    required this.price,
-  });
-
-  final String type;
-  final String status;
-  final String price;
-}
-
-class _PortCard extends StatefulWidget {
-  const _PortCard({required this.port});
-
-  final _PortData port;
-
-  @override
-  State<_PortCard> createState() => _PortCardState();
-}
-
-class _PortCardState extends State<_PortCard> {
-  bool pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final isAvailable = widget.port.status == 'Available';
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GestureDetector(
-        onTapDown: (_) => setState(() => pressed = true),
-        onTapUp: (_) => setState(() => pressed = false),
-        onTapCancel: () => setState(() => pressed = false),
-        child: AnimatedScale(
-          duration: const Duration(milliseconds: 150),
-          scale: pressed ? 0.985 : 1,
-          child: Material(
-            color: _StationDetailsScreenState.card,
-            borderRadius: BorderRadius.circular(16),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () {},
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: _StationDetailsScreenState.surface),
-                  boxShadow: [
-                    BoxShadow(
-                      color: _StationDetailsScreenState.primary.withValues(
-                        alpha: 0.27,
-                      ),
-                      blurRadius: 20,
-                      spreadRadius: -5,
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.bolt,
-                      color: _StationDetailsScreenState.textWhite,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.port.type,
-                            style: const TextStyle(
-                              color: _StationDetailsScreenState.textWhite,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            widget.port.status,
-                            style: TextStyle(
-                              color: isAvailable
-                                  ? _StationDetailsScreenState.primary
-                                  : _StationDetailsScreenState.warning,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      widget.port.price,
-                      style: TextStyle(
-                        color: isAvailable
-                            ? _StationDetailsScreenState.primary
-                            : _StationDetailsScreenState.textWhite,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

@@ -6,18 +6,19 @@ class NexvoltColors {
 
   // Brand & Accent
   static const Color primary = Color(0xFF00E676);
-  static const Color primaryDark = Color(0xFF00B85E);
+  static const Color primaryDark = Color(0xFF008744);
   static const Color primaryLight = Color(0xFFB6FFDC);
   static const Color navy = Color(0xFF101713);
   static const Color accent = Color(0xFF39D98A);
 
-  // Light Neutrals (preserved for light-mode toggle compatibility)
-  static const Color lightBackground = Color(0xFFF6F9F7);
+  // Light Neutrals (Frosted Ice Glassmorphism)
+  static const Color lightBackground = Color(0xFFE6EFEA);
   static const Color lightSurface = Color(0xFFFFFFFF);
-  static const Color lightSurfaceMuted = Color(0xFFEDF3EF);
-  static const Color lightText = Color(0xFF0A120D);
-  static const Color lightSecondaryText = Color(0xFF526358);
-  static const Color lightBorder = Color(0xFFDCE6DF);
+  static const Color lightSurfaceMuted = Color(0xFFDCE8E1);
+  static const Color lightText = Color(0xFF09140E);
+  static const Color lightSecondaryText = Color(0xFF425449);
+  static const Color lightMutedText = Color(0xFF5A6D61);
+  static const Color lightBorder = Color(0xFFD2E2D8);
 
   // Black Glass Dark Neutrals
   static const Color darkBackground = Color(0xFF050706);
@@ -61,7 +62,8 @@ class AppShadows {
   AppShadows._();
 
   static const List<BoxShadow> cardLight = [
-    BoxShadow(color: Color(0x0F050706), blurRadius: 12, offset: Offset(0, 4)),
+    BoxShadow(color: Color(0x1409140E), blurRadius: 20, offset: Offset(0, 8)),
+    BoxShadow(color: Color(0x0A008744), blurRadius: 8, offset: Offset(0, 2)),
   ];
 
   static const List<BoxShadow> emeraldGlow = [

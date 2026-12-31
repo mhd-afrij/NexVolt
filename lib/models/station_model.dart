@@ -1,4 +1,46 @@
+import 'package:flutter/material.dart';
+
 import '../core/config/app_config.dart';
+import '../core/theme/app_tokens.dart';
+
+/// Consistent availability vocabulary across station list, map, and details.
+enum StationAvailabilityStatus {
+  available,
+  limited,
+  full,
+  offline,
+  unknown;
+
+  String get label {
+    switch (this) {
+      case StationAvailabilityStatus.available:
+        return 'Available';
+      case StationAvailabilityStatus.limited:
+        return 'Limited';
+      case StationAvailabilityStatus.full:
+        return 'Full';
+      case StationAvailabilityStatus.offline:
+        return 'Offline';
+      case StationAvailabilityStatus.unknown:
+        return 'Unknown';
+    }
+  }
+
+  Color get color {
+    switch (this) {
+      case StationAvailabilityStatus.available:
+        return NexvoltColors.success;
+      case StationAvailabilityStatus.limited:
+        return NexvoltColors.warning;
+      case StationAvailabilityStatus.full:
+        return NexvoltColors.error;
+      case StationAvailabilityStatus.offline:
+        return NexvoltColors.darkMutedText;
+      case StationAvailabilityStatus.unknown:
+        return NexvoltColors.info;
+    }
+  }
+}
 
 class StationModel {
   const StationModel({
@@ -25,20 +67,61 @@ class StationModel {
 
   bool get hasAvailability => availableSlots != null || totalSlots != null;
 
-  bool get isAvailable => (availableSlots ?? 0) > 0;
+  StationAvailabilityStatus get availabilityStatus {
+    final normalized = status?.trim().toLowerCase();
+    if (normalized == 'offline' ||
+        normalized == 'inactive' ||
+        normalized == 'maintenance') {
+      return StationAvailabilityStatus.offline;
+    }
+
+    if (availableSlots == null && totalSlots == null) {
+      if (normalized == 'available' || normalized == 'active') {
+        return StationAvailabilityStatus.available;
+      }
+      if (normalized == 'limited' || normalized == 'busy') {
+        return StationAvailabilityStatus.limited;
+      }
+      if (normalized == 'full' || normalized == 'unavailable') {
+        return StationAvailabilityStatus.full;
+      }
+      return StationAvailabilityStatus.unknown;
+    }
+
+    final available = availableSlots ?? 0;
+    if (available <= 0) {
+      return StationAvailabilityStatus.full;
+    }
+    if (totalSlots != null &&
+        totalSlots! > 0 &&
+        available < totalSlots! &&
+        available <= (totalSlots! / 3).ceil()) {
+      return StationAvailabilityStatus.limited;
+    }
+    return StationAvailabilityStatus.available;
+  }
+
+  bool get isAvailable =>
+      availabilityStatus == StationAvailabilityStatus.available ||
+      availabilityStatus == StationAvailabilityStatus.limited;
 
   String get availabilityLabel {
+    if (availabilityStatus == StationAvailabilityStatus.offline) {
+      return 'Offline';
+    }
     if (availableSlots == null && totalSlots == null) {
-      return 'Availability unknown';
+      return availabilityStatus == StationAvailabilityStatus.unknown
+          ? 'Availability unknown'
+          : availabilityStatus.label;
     }
 
     if (totalSlots != null && totalSlots! > 0) {
-      return '${availableSlots ?? 0} / $totalSlots slots';
+      return '${availableSlots ?? 0} / $totalSlots slots · ${availabilityStatus.label}';
     }
 
     return availableSlots == null
         ? 'Availability unknown'
-        : '${availableSlots!} slots available';
+        : '${availableSlots!} slots · ${availabilityStatus.label}';
   }
 
   StationModel copyWith({

@@ -16,9 +16,15 @@ class BatteryStatusCard extends StatelessWidget {
     required this.needsChargingStop,
   });
 
+  double _finite(double value, [double fallback = 0.0]) =>
+      value.isFinite ? value : fallback;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final safeStart = _finite(batteryAtStart).clamp(0.0, 100.0);
+    final safeRequired = _finite(batteryRequired).clamp(0.0, 999.0);
+    final safeRemaining = _finite(batteryRemaining).clamp(-100.0, 100.0);
 
     return Container(
       decoration: BoxDecoration(
@@ -55,8 +61,8 @@ class BatteryStatusCard extends StatelessWidget {
 
           // Visual battery bar
           _BatteryBar(
-            batteryAtStart: batteryAtStart,
-            batteryRequired: batteryRequired,
+            batteryAtStart: safeStart,
+            batteryRequired: safeRequired,
           ),
           const SizedBox(height: 16),
 
@@ -66,22 +72,22 @@ class BatteryStatusCard extends StatelessWidget {
               Expanded(
                 child: _BatteryStatTile(
                   label: 'Start',
-                  value: '${batteryAtStart.toStringAsFixed(0)}%',
-                  color: _colorForPercent(batteryAtStart),
+                  value: '${safeStart.toStringAsFixed(0)}%',
+                  color: _colorForPercent(safeStart),
                 ),
               ),
               Expanded(
                 child: _BatteryStatTile(
                   label: 'Required',
-                  value: '${batteryRequired.clamp(0, 999).toStringAsFixed(0)}%',
+                  value: '${safeRequired.toStringAsFixed(0)}%',
                   color: const Color(0xFFFF9500),
                 ),
               ),
               Expanded(
                 child: _BatteryStatTile(
                   label: 'Remaining',
-                  value: '${batteryRemaining.toStringAsFixed(0)}%',
-                  color: batteryRemaining < 15
+                  value: '${safeRemaining.toStringAsFixed(0)}%',
+                  color: safeRemaining < 15
                       ? const Color(0xFFFF3B30)
                       : const Color(0xFF34C759),
                 ),

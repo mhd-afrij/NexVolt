@@ -8,10 +8,56 @@ import '../../widgets/data_availability_badge.dart';
 import '../../widgets/nexvolt_ui.dart';
 
 class ChargingCompleteScreen extends StatelessWidget {
-  const ChargingCompleteScreen({super.key});
+  const ChargingCompleteScreen({
+    super.key,
+    this.stationName,
+    this.chargerId,
+    this.energyKwh,
+    this.costLkr,
+    this.durationMinutes,
+    this.finalPercent,
+  });
+
+  final String? stationName;
+  final String? chargerId;
+  final double? energyKwh;
+  final int? costLkr;
+  final int? durationMinutes;
+  final int? finalPercent;
+
+  double _finite(double value, [double fallback = 0.0]) =>
+      value.isFinite ? value : fallback;
+
+  Map<String, dynamic> _routeExtras(BuildContext context) {
+    try {
+      final extra = GoRouterState.of(context).extra;
+      if (extra is Map<String, dynamic>) return extra;
+    } catch (_) {}
+    return const <String, dynamic>{};
+  }
 
   @override
   Widget build(BuildContext context) {
+    final data = _routeExtras(context);
+
+    final resolvedStation = stationName ??
+        (data['stationName'] as String?) ??
+        'NexVolt Fast Charger';
+    final resolvedChargerId =
+        chargerId ?? (data['chargerId'] as String?);
+    final resolvedEnergy = _finite(
+      energyKwh ?? (data['energyKwh'] as num?)?.toDouble() ?? 0.0,
+    ).clamp(0.0, 999.0);
+    final resolvedCost =
+        (costLkr ?? (data['costLkr'] as num?)?.toInt() ?? 0).clamp(0, 999999);
+    final resolvedDuration =
+        (durationMinutes ?? (data['durationMinutes'] as num?)?.toInt() ?? 0)
+            .clamp(0, 9999);
+    final resolvedFinalPercent =
+        (finalPercent ?? (data['finalPercent'] as num?)?.toInt());
+    final hasSessionData =
+        energyKwh != null || data.containsKey('energyKwh');
+
     return Scaffold(
       appBar: AppBar(title: const Text('Charging Complete')),
       body: ResponsiveContentContainer(
@@ -46,21 +92,45 @@ class ChargingCompleteScreen extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    resolvedChargerId != null && resolvedChargerId.isNotEmpty
+                        ? '$resolvedStation · $resolvedChargerId'
+                        : resolvedStation,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                   const SizedBox(height: AppSpacing.sm),
-                  const DataAvailabilityBadge(
-                    state: DataAvailabilityState.demo,
-                    detail:
-                        'Sample receipt values — OCPP & payment gateway not connected',
+                  DataAvailabilityBadge(
+                    state: hasSessionData
+                        ? DataAvailabilityState.estimated
+                        : DataAvailabilityState.demo,
+                    detail: hasSessionData
+                        ? 'Session recorded from simulated charger telemetry'
+                        : 'No active session payload — showing baseline receipt',
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  const _SummaryRow(
+                  _SummaryRow(
                     label: 'Energy Delivered',
-                    value: '14.2 kWh',
+                    value: '${resolvedEnergy.toStringAsFixed(2)} kWh',
                   ),
                   const Divider(height: AppSpacing.lg),
-                  const _SummaryRow(label: 'Total Cost', value: 'LKR 966'),
+                  _SummaryRow(
+                    label: 'Total Cost',
+                    value: 'LKR $resolvedCost',
+                  ),
                   const Divider(height: AppSpacing.lg),
-                  const _SummaryRow(label: 'Duration', value: '42 minutes'),
+                  _SummaryRow(
+                    label: 'Duration',
+                    value: '$resolvedDuration min',
+                  ),
+                  if (resolvedFinalPercent != null) ...[
+                    const Divider(height: AppSpacing.lg),
+                    _SummaryRow(
+                      label: 'Final Battery',
+                      value: '${resolvedFinalPercent.clamp(0, 100)}%',
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.xl),
                   PrimaryGlowButton(
                     label: 'Back to Home',
