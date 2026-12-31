@@ -217,7 +217,7 @@ class _LoginPageState extends State<LoginPage> {
     final s = AppStrings.of(context);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -253,25 +253,30 @@ class _LoginPageState extends State<LoginPage> {
                       const SizedBox(width: AppSpacing.md),
                       Text(
                         'NexVolt',
-                        style: AppTextStyles.h3(color: AppColors.white),
+                        style: AppTextStyles.h3(
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
                       ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.xl),
                   Text(
                     s.loginTitle,
-                    style: AppTextStyles.display(color: AppColors.white),
+                    style: AppTextStyles.display(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
                     'Sign in to manage your EV, bookings, and charging sessions.',
                     style: AppTextStyles.body(
-                      color: AppColors.secondaryText,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       size: 14,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xl),
                   GlassCard(
+                    enableBlur: true,
                     padding: const EdgeInsets.all(AppSpacing.xl),
                     child: Column(
                       children: [
@@ -351,7 +356,7 @@ class _LoginPageState extends State<LoginPage> {
                       Text(
                         s.loginNewUser,
                         style: AppTextStyles.body(
-                          color: AppColors.secondaryText,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           size: 14,
                         ),
                       ),

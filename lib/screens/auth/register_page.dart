@@ -149,7 +149,7 @@ class _RegisterPageState extends State<RegisterPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -170,18 +170,21 @@ class _RegisterPageState extends State<RegisterPage> {
                     const SizedBox(height: AppSpacing.lg),
                     Text(
                       'Create Account',
-                      style: AppTextStyles.display(color: AppColors.white),
+                      style: AppTextStyles.display(
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
                       'Register your driver profile to start charging.',
                       style: AppTextStyles.body(
-                        color: AppColors.secondaryText,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         size: 14,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xl),
                     GlassCard(
+                      enableBlur: true,
                       padding: const EdgeInsets.all(AppSpacing.xl),
                       child: Column(
                         children: [
@@ -317,7 +320,8 @@ class _RegisterPageState extends State<RegisterPage> {
                         Text(
                           'Already have an account? ',
                           style: AppTextStyles.body(
-                            color: AppColors.secondaryText,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
                             size: 14,
                           ),
                         ),

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 /// Holds live user preferences for theme mode and locale across the app.
 class AppSettingsController extends ChangeNotifier {
   AppSettingsController({
-    ThemeMode themeMode = ThemeMode.dark,
+    ThemeMode themeMode = ThemeMode.light,
     Locale locale = const Locale('en'),
   }) : _themeMode = themeMode,
        _locale = locale;

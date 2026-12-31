@@ -102,14 +102,22 @@ class GlassButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = isDark
+        ? AppColors.white
+        : Theme.of(context).colorScheme.onSurface;
     return SizedBox(
       height: height,
       child: OutlinedButton(
         onPressed: isLoading ? null : onPressed,
         style: OutlinedButton.styleFrom(
-          backgroundColor: AppColors.surface.withValues(alpha: 0.72),
-          foregroundColor: AppColors.white,
-          side: const BorderSide(color: AppColors.border),
+          backgroundColor: isDark
+              ? AppColors.surface.withValues(alpha: 0.72)
+              : Colors.white.withValues(alpha: 0.78),
+          foregroundColor: fg,
+          side: BorderSide(
+            color: isDark ? AppColors.border : Theme.of(context).dividerColor,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.md),
           ),
@@ -133,7 +141,7 @@ class GlassButton extends StatelessWidget {
                   ],
                   Text(
                     label,
-                    style: AppTextStyles.button(color: AppColors.white),
+                    style: AppTextStyles.button(color: fg),
                   ),
                 ],
               ),

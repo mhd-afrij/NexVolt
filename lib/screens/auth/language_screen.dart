@@ -30,8 +30,11 @@ class _LanguageScreenState extends State<LanguageScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.xl),
@@ -62,13 +65,13 @@ class _LanguageScreenState extends State<LanguageScreen> {
               const SizedBox(height: AppSpacing.lg),
               Text(
                 'Select Language',
-                style: AppTextStyles.h1(color: AppColors.white),
+                style: AppTextStyles.h1(color: onSurface),
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
                 'Choose your preferred language for NexVolt.',
                 style: AppTextStyles.body(
-                  color: AppColors.secondaryText,
+                  color: onSurfaceVariant,
                   size: 14,
                 ),
               ),
@@ -78,14 +81,19 @@ class _LanguageScreenState extends State<LanguageScreen> {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.md),
                   child: GlassCard(
+                    enableBlur: true,
                     onTap: () => _selectLanguage(lang),
                     glow: selected,
                     borderColor: selected
                         ? AppColors.primary
-                        : AppColors.border,
+                        : (isDark
+                              ? AppColors.border
+                              : Theme.of(context).dividerColor),
                     backgroundColor: selected
-                        ? AppColors.elevated
-                        : AppColors.surface,
+                        ? (isDark
+                              ? AppColors.elevated
+                              : AppColors.primary.withValues(alpha: 0.10))
+                        : null,
                     child: Row(
                       children: [
                         Expanded(
@@ -94,7 +102,7 @@ class _LanguageScreenState extends State<LanguageScreen> {
                             children: [
                               Text(
                                 lang.label,
-                                style: AppTextStyles.h3(color: AppColors.white),
+                                style: AppTextStyles.h3(color: onSurface),
                               ),
                               const SizedBox(height: 2),
                               Text(

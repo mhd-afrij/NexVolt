@@ -42,7 +42,7 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -65,7 +65,12 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            Text('NexVolt', style: AppTextStyles.h2(color: AppColors.white)),
+            Text(
+              'NexVolt',
+              style: AppTextStyles.h2(
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
             const SizedBox(height: AppSpacing.md),
             const SizedBox(
               width: 24,

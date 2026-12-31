@@ -11,8 +11,8 @@ class NexvoltColors {
   static const Color navy = Color(0xFF101713);
   static const Color accent = Color(0xFF39D98A);
 
-  // Light Neutrals (preserved for light-mode toggle compatibility)
-  static const Color lightBackground = Color(0xFFF6F9F7);
+  // Light Neutrals (Frosted Ice Glassmorphism)
+  static const Color lightBackground = Color(0xFFEFF2F0);
   static const Color lightSurface = Color(0xFFFFFFFF);
   static const Color lightSurfaceMuted = Color(0xFFEDF3EF);
   static const Color lightText = Color(0xFF0A120D);

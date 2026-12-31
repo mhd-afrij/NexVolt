@@ -277,7 +277,9 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
       children: [
         Text(
           'Vehicle Type',
-          style: AppTextStyles.h3(color: AppColors.white).copyWith(fontSize: 15),
+          style: AppTextStyles.h3(
+            color: Theme.of(context).colorScheme.onSurface,
+          ).copyWith(fontSize: 15),
         ),
         const SizedBox(height: AppSpacing.sm),
         Row(
@@ -312,8 +314,9 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
           children: [
             Text(
               'Select Vehicle',
-              style: AppTextStyles.h3(color: AppColors.white)
-                  .copyWith(fontSize: 15),
+              style: AppTextStyles.h3(
+                color: Theme.of(context).colorScheme.onSurface,
+              ).copyWith(fontSize: 15),
             ),
             if (vehicleType != null)
               GestureDetector(
@@ -482,7 +485,9 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
         const SizedBox(height: AppSpacing.lg),
         Text(
           'Connector Type',
-          style: AppTextStyles.h3(color: AppColors.white).copyWith(fontSize: 15),
+          style: AppTextStyles.h3(
+            color: Theme.of(context).colorScheme.onSurface,
+          ).copyWith(fontSize: 15),
         ),
         const SizedBox(height: AppSpacing.sm),
         ...connectorTypes.map((connector) {
@@ -553,7 +558,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(
@@ -575,7 +580,9 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
                   Expanded(
                     child: Text(
                       'Vehicle Details',
-                      style: AppTextStyles.h1(color: AppColors.white),
+                      style: AppTextStyles.h1(
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
                     ),
                   ),
                 ],
@@ -584,7 +591,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
               Text(
                 'Choose your EV model and charging connector.',
                 style: AppTextStyles.body(
-                  color: AppColors.secondaryText,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   size: 14,
                 ),
               ),
@@ -659,9 +666,9 @@ class _StepSegment extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyles.caption(
                   color: active
-                      ? AppColors.white
+                      ? Theme.of(context).colorScheme.onSurface
                       : completed
-                          ? AppColors.secondaryText
+                          ? Theme.of(context).colorScheme.onSurfaceVariant
                           : AppColors.mutedText,
                 ),
               ),
