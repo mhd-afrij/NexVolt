@@ -294,6 +294,8 @@ class AppRouter {
                   args?['latitude'] as double? ?? AppConfig.fallbackLatitude,
               initialLongitude:
                   args?['longitude'] as double? ?? AppConfig.fallbackLongitude,
+              initialUsingFallbackLocation:
+                  args?['usingFallbackLocation'] as bool? ?? false,
             );
           },
         ),

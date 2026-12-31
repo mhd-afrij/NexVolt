@@ -12,6 +12,7 @@ class WeatherSummaryCard extends StatelessWidget {
     required this.loading,
     required this.onTap,
     required this.onRetry,
+    this.usingFallbackLocation = false,
   });
 
   final String locationLabel;
@@ -19,6 +20,14 @@ class WeatherSummaryCard extends StatelessWidget {
   final bool loading;
   final VoidCallback onTap;
   final VoidCallback onRetry;
+  final bool usingFallbackLocation;
+
+  String _freshnessLabel(WeatherSnapshot snapshot) {
+    final mins = DateTime.now().difference(snapshot.fetchedAt).inMinutes;
+    final age = mins < 1 ? 'Just now' : '${mins}m ago';
+    final prefix = snapshot.isFromCache ? 'Cached' : 'Live';
+    return '$prefix · $age';
+  }
 
   IconData _weatherIcon(String? summary) {
     final s = (summary ?? '').toLowerCase();
@@ -156,6 +165,36 @@ class WeatherSummaryCard extends StatelessWidget {
                           color: scheme.onSurfaceVariant,
                           fontSize: 13,
                         ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: weather!.isFromCache
+                                  ? NexvoltColors.warning
+                                  : scheme.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              usingFallbackLocation
+                                  ? '${_freshnessLabel(weather!)} · Default'
+                                  : _freshnessLabel(weather!),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: scheme.onSurfaceVariant,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
