@@ -45,16 +45,24 @@ class _BootstrapAppState extends State<_BootstrapApp> {
 
   Future<_BootstrapState> _prepareStartup() async {
     String? startupWarning;
-    try {
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      ).timeout(const Duration(seconds: 4));
-    } catch (_) {
+    var firebaseInitialized = false;
+    final options = DefaultFirebaseOptions.currentPlatform;
+    if (options.apiKey.trim().isEmpty) {
       startupWarning =
-          'Firebase initialization failed. Running in local mode.';
+          'Firebase API key is not configured. Running in local mode.';
+    } else {
+      try {
+        await Firebase.initializeApp(
+          options: options,
+        ).timeout(const Duration(seconds: 4));
+        firebaseInitialized = Firebase.apps.isNotEmpty;
+      } catch (_) {
+        startupWarning =
+            'Firebase initialization failed. Running in local mode.';
+      }
     }
 
-    final repository = AppRepository(useRemoteDb: true);
+    final repository = AppRepository(useRemoteDb: firebaseInitialized);
     unawaited(repository.seedDefaults());
     _resolvedRepository = repository;
 

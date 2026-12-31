@@ -46,27 +46,35 @@ class LocalAuthService {
 
   static void _initAuthListener() {
     if (!_firebaseReady || _authSub != null) return;
-    _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
-      authStateNotifier.value = user != null;
-      if (user != null) {
-        _sessionTimeout?.startSession();
-      } else {
-        _hasVehicle = false;
-        _sessionTimeout?.endSession();
-      }
-    });
+    try {
+      _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
+        authStateNotifier.value = user != null;
+        if (user != null) {
+          _sessionTimeout?.startSession();
+        } else {
+          _hasVehicle = false;
+          _sessionTimeout?.endSession();
+        }
+      });
+    } catch (_) {
+      // Fall back to local auth state if FirebaseAuth is misconfigured.
+    }
   }
 
   static LocalUser? get currentUser {
     if (_firebaseReady) {
-      final fbUser = FirebaseAuth.instance.currentUser;
-      if (fbUser == null) return null;
-      return LocalUser(
-        uid: fbUser.uid,
-        email: fbUser.email,
-        displayName: fbUser.displayName,
-        phoneNumber: fbUser.phoneNumber,
-      );
+      try {
+        final fbUser = FirebaseAuth.instance.currentUser;
+        if (fbUser == null) return null;
+        return LocalUser(
+          uid: fbUser.uid,
+          email: fbUser.email,
+          displayName: fbUser.displayName,
+          phoneNumber: fbUser.phoneNumber,
+        );
+      } catch (_) {
+        // Fall back to local user if FirebaseAuth is unavailable.
+      }
     }
     return _currentUser;
   }
