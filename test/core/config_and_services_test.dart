@@ -105,6 +105,40 @@ void main() {
       expect(await repo.watchChargingActivity().first, isEmpty);
     });
 
+    test('vehicles are keyed by id: edit and delete touch only one car', () async {
+      final repo = AppRepository(useRemoteDb: false);
+      addTearDown(repo.dispose);
+
+      final firstId = await repo.addVehicle(
+        model: 'MG ZS EV',
+        plate: '-',
+        batteryPercent: 50,
+      );
+      final secondId = await repo.addVehicle(
+        model: 'MG ZS EV',
+        plate: '-',
+        batteryPercent: 60,
+      );
+      expect(secondId, isNot(firstId));
+      expect(await repo.watchVehicles().first, hasLength(2));
+
+      await repo.updateVehicle(
+        vehicleId: secondId,
+        plate: 'WP-9999',
+        batteryPercent: 120,
+      );
+      final vehicles = await repo.watchVehicles().first;
+      expect(vehicles.first.id, firstId);
+      expect(vehicles.first.plate, '-');
+      expect(vehicles.last.id, secondId);
+      expect(vehicles.last.plate, 'WP-9999');
+      expect(vehicles.last.batteryPercent, 100);
+
+      await repo.deleteVehicle(vehicleId: firstId);
+      final remaining = await repo.watchVehicles().first;
+      expect(remaining.map((v) => v.id), [secondId]);
+    });
+
     test('local mutations update streams and dispose is idempotent', () async {
       final repo = AppRepository(useRemoteDb: false);
 
@@ -183,15 +217,15 @@ void main() {
         expect(trips, hasLength(1));
         expect(trips.first.destinationName, 'Galle');
 
-        await repo.addVehicle(
+        final leafId = await repo.addVehicle(
           model: 'Nissan Leaf',
           plate: 'WP-1010',
           batteryPercent: 45,
         );
-        await repo.updateVehicleBattery(plate: 'WP-1010', batteryPercent: 90);
+        await repo.updateVehicleBattery(vehicleId: leafId, batteryPercent: 90);
         expect((await repo.watchVehicles().first).first.batteryPercent, 90);
 
-        await repo.deleteVehicle(plate: 'WP-1010');
+        await repo.deleteVehicle(vehicleId: leafId);
         expect(await repo.watchVehicles().first, isEmpty);
       },
     );
@@ -235,15 +269,15 @@ void main() {
         expect(trips, hasLength(1));
         expect(trips.first.destinationName, 'Galle');
 
-        await repo.addVehicle(
+        final leafId = await repo.addVehicle(
           model: 'Nissan Leaf',
           plate: 'WP-1010',
           batteryPercent: 45,
         );
-        await repo.updateVehicleBattery(plate: 'WP-1010', batteryPercent: 90);
+        await repo.updateVehicleBattery(vehicleId: leafId, batteryPercent: 90);
         expect((await repo.watchVehicles().first).first.batteryPercent, 90);
 
-        await repo.deleteVehicle(plate: 'WP-1010');
+        await repo.deleteVehicle(vehicleId: leafId);
         expect(await repo.watchVehicles().first, isEmpty);
       },
     );

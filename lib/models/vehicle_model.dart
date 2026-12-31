@@ -1,5 +1,6 @@
 class VehicleModel {
   const VehicleModel({
+    this.id = '',
     required this.model,
     required this.plate,
     required this.batteryPercent,
@@ -7,13 +8,21 @@ class VehicleModel {
     this.connectorType = '',
   });
 
+  /// Firestore document id under `users/{uid}/vehicles/{id}`.
+  /// Legacy single-vehicle data lives at `vehicles/primary`, so id 'primary'
+  /// is valid. Empty only for in-memory placeholders.
+  final String id;
   final String model;
+
+  /// Registration plate. `'-'` means "not set yet".
   final String plate;
   final int batteryPercent;
   final String batteryVoltage;
   final String connectorType;
 
-  factory VehicleModel.fromMap(Map<String, dynamic> map) {
+  bool get hasPlate => plate.trim().isNotEmpty && plate.trim() != '-';
+
+  factory VehicleModel.fromMap(Map<String, dynamic> map, {String id = ''}) {
     final batteryText = (map['battery'] as String?)?.trim() ?? '';
     final parsedBattery = int.tryParse(
       batteryText.replaceAll(RegExp(r'[^0-9]'), ''),
@@ -27,6 +36,7 @@ class VehicleModel {
           ].whereType<String>().where((v) => v.isNotEmpty).join(' ');
 
     return VehicleModel(
+      id: id,
       model: map['model'] as String? ?? 'Unknown Vehicle',
       plate: derivedPlate.isEmpty ? '-' : derivedPlate,
       batteryPercent:
@@ -39,6 +49,23 @@ class VehicleModel {
           (map['connectorType'] as String?)?.trim().isNotEmpty == true
           ? (map['connectorType'] as String).trim()
           : (map['connector'] as String?)?.trim() ?? '',
+    );
+  }
+
+  VehicleModel copyWith({
+    String? model,
+    String? plate,
+    int? batteryPercent,
+    String? batteryVoltage,
+    String? connectorType,
+  }) {
+    return VehicleModel(
+      id: id,
+      model: model ?? this.model,
+      plate: plate ?? this.plate,
+      batteryPercent: batteryPercent ?? this.batteryPercent,
+      batteryVoltage: batteryVoltage ?? this.batteryVoltage,
+      connectorType: connectorType ?? this.connectorType,
     );
   }
 

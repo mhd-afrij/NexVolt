@@ -126,8 +126,16 @@ class AppRepository {
 
         final vehiclesSnap = await userRef.collection('vehicles').get();
         if (vehiclesSnap.docs.isNotEmpty) {
-          _vehicles = vehiclesSnap.docs
-              .map((doc) => VehicleModel.fromMap(doc.data()))
+          // Oldest first, so the dashboard's "first" vehicle is the primary one.
+          // Legacy `primary` docs have no createdAt and sort to the front.
+          final docs = vehiclesSnap.docs.toList()
+            ..sort(
+              (a, b) => ((a.data()['createdAt'] as num?) ?? 0).compareTo(
+                (b.data()['createdAt'] as num?) ?? 0,
+              ),
+            );
+          _vehicles = docs
+              .map((doc) => VehicleModel.fromMap(doc.data(), id: doc.id))
               .toList(growable: false);
         }
 
@@ -415,7 +423,16 @@ class AppRepository {
     _emit(_activityController, _activity);
   }
 
-  Future<void> addVehicle({
+  int _vehicleIdSeq = 0;
+
+  String _newVehicleId() {
+    _vehicleIdSeq++;
+    return '${DateTime.now().microsecondsSinceEpoch}$_vehicleIdSeq';
+  }
+
+  /// Adds a vehicle as its own document under `users/{uid}/vehicles/{id}`.
+  /// Returns the new document id.
+  Future<String> addVehicle({
     String? userId,
     required String model,
     required String plate,
@@ -428,14 +445,16 @@ class AppRepository {
     String? batteryVoltage,
     String? connectorType,
   }) async {
-    if (_isDisposed) return;
+    if (_isDisposed) return '';
     final resolvedVoltage = batteryVoltage ?? battery ?? '';
     final resolvedConnector = connectorType ?? connector ?? '';
     final resolvedBrand = (company?.trim().isNotEmpty == true)
         ? company!.trim()
         : model.trim().split(RegExp(r'\s+')).first;
+    final id = _newVehicleId();
 
     final next = VehicleModel(
+      id: id,
       model: model,
       plate: plate,
       batteryPercent: batteryPercent,
@@ -449,93 +468,100 @@ class AppRepository {
           .collection('users')
           .doc(uid)
           .collection('vehicles')
-          .doc('primary')
+          .doc(id)
           .set({
             'uid': uid,
             'vehicle': vehicle ?? model,
-            'vehicleType': vehicleType ?? plate,
+            'vehicleType': vehicleType ?? '',
             'brand': resolvedBrand,
             'model': model,
             'plate': plate,
             'batteryPercent': batteryPercent,
             'batteryVoltage': resolvedVoltage,
             'connectorType': resolvedConnector,
+            'createdAt': DateTime.now().millisecondsSinceEpoch,
             'updatedAt': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
+          });
     }
 
-    // Update existing profile in-place rather than creating duplicate entries.
-    final remaining = _vehicles.where((v) => v.model != model).toList();
-    _vehicles = [next, ...remaining];
+    _vehicles = [..._vehicles, next];
+    _emit(_vehiclesController, _vehicles);
+    return id;
+  }
+
+  /// Edits a vehicle. Only the fields passed (non-null) are changed.
+  Future<void> updateVehicle({
+    required String vehicleId,
+    String? model,
+    String? plate,
+    int? batteryPercent,
+    String? batteryVoltage,
+    String? connectorType,
+  }) async {
+    if (_isDisposed) return;
+    final index = _vehicles.indexWhere((v) => v.id == vehicleId);
+    if (index < 0) return;
+
+    final clampedBattery = batteryPercent?.clamp(0, 100);
+    final updated = _vehicles[index].copyWith(
+      model: model,
+      plate: plate,
+      batteryPercent: clampedBattery,
+      batteryVoltage: batteryVoltage,
+      connectorType: connectorType,
+    );
+
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('vehicles')
+            .doc(vehicleId)
+            .set({
+              'model': updated.model,
+              'plate': updated.plate,
+              'batteryPercent': updated.batteryPercent,
+              'batteryVoltage': updated.batteryVoltage,
+              'connectorType': updated.connectorType,
+              'updatedAt': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
+
+    final list = [..._vehicles];
+    list[index] = updated;
+    _vehicles = list;
     _emit(_vehiclesController, _vehicles);
   }
 
   Future<void> updateVehicleBattery({
-    required String plate,
+    required String vehicleId,
     required int batteryPercent,
-  }) async {
-    if (_isDisposed) return;
-    final clamped = batteryPercent.clamp(0, 100);
-    final uid = _activeUid;
-    if (uid != null) {
-      try {
-        final vehiclesRef = FirebaseFirestore.instance
-            .collection('users')
-            .doc(uid)
-            .collection('vehicles');
-        final matches = await vehiclesRef.where('plate', isEqualTo: plate).get();
-        if (matches.docs.isNotEmpty) {
-          for (final doc in matches.docs) {
-            await doc.reference.set({
-              'batteryPercent': clamped,
-              'updatedAt': FieldValue.serverTimestamp(),
-            }, SetOptions(merge: true));
-          }
-        } else {
-          await vehiclesRef.doc('primary').set({
-            'batteryPercent': clamped,
-            'updatedAt': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
-        }
-      } catch (_) {
-        // Keep local cache updated offline.
-      }
-    }
-    _vehicles = _vehicles
-        .map(
-          (v) => v.plate == plate
-              ? VehicleModel(
-                  model: v.model,
-                  plate: v.plate,
-                  batteryPercent: clamped,
-                  batteryVoltage: v.batteryVoltage,
-                  connectorType: v.connectorType,
-                )
-              : v,
-        )
-        .toList(growable: false);
-    _emit(_vehiclesController, _vehicles);
+  }) {
+    return updateVehicle(vehicleId: vehicleId, batteryPercent: batteryPercent);
   }
 
-  Future<void> deleteVehicle({required String plate}) async {
+  Future<void> deleteVehicle({required String vehicleId}) async {
     if (_isDisposed) return;
     final uid = _activeUid;
     if (uid != null) {
       try {
-        final vehiclesRef = FirebaseFirestore.instance
+        await FirebaseFirestore.instance
             .collection('users')
             .doc(uid)
-            .collection('vehicles');
-        final matches = await vehiclesRef.where('plate', isEqualTo: plate).get();
-        for (final doc in matches.docs) {
-          await doc.reference.delete();
-        }
+            .collection('vehicles')
+            .doc(vehicleId)
+            .delete();
       } catch (_) {
         // Keep local cache updated offline.
       }
     }
     _vehicles = _vehicles
-        .where((v) => v.plate != plate)
+        .where((v) => v.id != vehicleId)
         .toList(growable: false);
     _emit(_vehiclesController, _vehicles);
   }

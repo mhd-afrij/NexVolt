@@ -556,9 +556,11 @@ class _DashboardScreenState extends State<_DashboardScreen> {
               final estimatedRangeKm = (vehicle.batteryPercent * 4.0).round();
               return _InteractiveCockpitCard(
                 semanticsLabel: hasVehicle
-                    ? 'Vehicle status: ${vehicle.model}. Tap to open Garage'
-                    : 'No vehicle added. Tap to add your EV in Garage',
-                onTap: widget.onGoToGarage,
+                    ? 'Vehicle status: ${vehicle.model}. Tap to view details'
+                    : 'No vehicle added. Tap to add your EV',
+                onTap: hasVehicle
+                    ? () => context.push('/vehicles/${vehicle.id}')
+                    : widget.onGoToGarage,
                 radius: AppRadius.xl,
                 padding: const EdgeInsets.all(AppSpacing.lg),
                 borderColor: AppColors.primary.withValues(alpha: 0.45),

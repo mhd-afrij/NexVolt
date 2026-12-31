@@ -54,7 +54,7 @@ class GarageScreen extends StatelessWidget {
 
     if (result != null) {
       await repository.updateVehicleBattery(
-        plate: vehicle.plate,
+        vehicleId: vehicle.id,
         batteryPercent: result,
       );
       if (context.mounted) {
@@ -64,6 +64,36 @@ class GarageScreen extends StatelessWidget {
           variant: ShadVariant.success,
         );
       }
+    }
+  }
+
+  Future<void> _confirmDelete(BuildContext context, VehicleModel vehicle) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Delete ${vehicle.model}?'),
+        content: const Text('This removes the vehicle from your garage.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    await repository.deleteVehicle(vehicleId: vehicle.id);
+    if (context.mounted) {
+      ShadToast.show(
+        context,
+        title: 'Vehicle deleted',
+        variant: ShadVariant.success,
+      );
     }
   }
 
@@ -84,7 +114,7 @@ class GarageScreen extends StatelessWidget {
               child: Text('Garage', style: theme.textTheme.headlineSmall),
             ),
             FilledButton.icon(
-              onPressed: () => context.push('/vehicles/add'),
+              onPressed: () => context.push('/vehicle-setup'),
               icon: const Icon(Icons.add_rounded, size: 18),
               label: const Text('Add Vehicle'),
             ),
@@ -110,7 +140,7 @@ class GarageScreen extends StatelessWidget {
                   title: 'No vehicles found',
                   subtitle: 'Add your EV to track battery and connector type.',
                   actionLabel: 'Add Vehicle',
-                  onAction: () => context.push('/vehicles/add'),
+                  onAction: () => context.push('/vehicle-setup'),
                 ),
               );
             }
@@ -139,25 +169,37 @@ class GarageScreen extends StatelessWidget {
                             ),
                             const SizedBox(width: AppSpacing.md),
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    v.model,
-                                    style: theme.textTheme.titleMedium,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.md,
+                                ),
+                                onTap: () => context.push('/vehicles/${v.id}'),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: AppSpacing.xs,
                                   ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    [
-                                      v.plate,
-                                      if (v.batteryVoltage.isNotEmpty)
-                                        'Voltage: ${v.batteryVoltage}',
-                                      if (v.connectorType.isNotEmpty)
-                                        'Connector: ${v.connectorType}',
-                                    ].join(' · '),
-                                    style: theme.textTheme.bodySmall,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        v.model,
+                                        style: theme.textTheme.titleMedium,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        [
+                                          if (v.hasPlate) v.plate,
+                                          if (v.batteryVoltage.isNotEmpty)
+                                            'Voltage: ${v.batteryVoltage}',
+                                          if (v.connectorType.isNotEmpty)
+                                            'Connector: ${v.connectorType}',
+                                        ].join(' · '),
+                                        style: theme.textTheme.bodySmall,
+                                      ),
+                                    ],
                                   ),
-                                ],
+                                ),
                               ),
                             ),
                             const SizedBox(width: AppSpacing.xs),
@@ -176,8 +218,7 @@ class GarageScreen extends StatelessWidget {
                             ),
                             IconButton(
                               tooltip: 'Delete vehicle',
-                              onPressed: () =>
-                                  repository.deleteVehicle(plate: v.plate),
+                              onPressed: () => _confirmDelete(context, v),
                               icon: const Icon(Icons.delete_outline, size: 20),
                             ),
                           ],

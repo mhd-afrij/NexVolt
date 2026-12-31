@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/vehicle_catalog.dart';
 import '../../core/services/firestore_service.dart';
 import '../../core/services/local_auth_service.dart';
 import '../../core/theme/app_tokens.dart';
@@ -30,71 +31,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
 
   final PageController _pageController = PageController();
 
-  final List<Map<String, String>> vehicleSpecs = const [
-    {
-      'vehicle': 'Tesla Model 3',
-      'type': 'Car',
-      'battery_voltage': '350-400V',
-      'connector': 'Type 2 / CCS',
-      'image': 'assets/vehicles/ev_sedan.jpg',
-    },
-    {
-      'vehicle': 'Nissan Leaf',
-      'type': 'Car',
-      'battery_voltage': '350V',
-      'connector': 'CHAdeMO',
-      'image': 'assets/vehicles/ev_hatchback.jpg',
-    },
-    {
-      'vehicle': 'Hyundai Kona Electric',
-      'type': 'Car',
-      'battery_voltage': '356V',
-      'connector': 'Type 2 / CCS',
-      'image': 'assets/vehicles/ev_hatchback.jpg',
-    },
-    {
-      'vehicle': 'MG ZS EV',
-      'type': 'Car',
-      'battery_voltage': '350V',
-      'connector': 'Type 2 / CCS',
-      'image': 'assets/vehicles/ev_suv.jpg',
-    },
-    {
-      'vehicle': 'BYD Atto 3',
-      'type': 'Car',
-      'battery_voltage': '400V',
-      'connector': 'Type 2 / CCS',
-      'image': 'assets/vehicles/ev_suv.jpg',
-    },
-    {
-      'vehicle': 'Tata Nexon EV',
-      'type': 'Car',
-      'battery_voltage': '300-400V',
-      'connector': 'Type 2 / CCS',
-      'image': 'assets/vehicles/ev_suv.jpg',
-    },
-    {
-      'vehicle': 'Ather 450X',
-      'type': 'Bike',
-      'battery_voltage': '51V',
-      'connector': 'Proprietary',
-      'image': 'assets/vehicles/ev_scooter.jpg',
-    },
-    {
-      'vehicle': 'Ola S1 Pro',
-      'type': 'Bike',
-      'battery_voltage': '48V',
-      'connector': 'Proprietary',
-      'image': 'assets/vehicles/ev_scooter.jpg',
-    },
-    {
-      'vehicle': 'TVS iQube',
-      'type': 'Bike',
-      'battery_voltage': '48V',
-      'connector': 'Portable Charger',
-      'image': 'assets/vehicles/ev_scooter.jpg',
-    },
-  ];
+  final List<Map<String, String>> vehicleSpecs = vehicleCatalog;
 
   List<String> get vehicleTypes =>
       vehicleSpecs.map((spec) => spec['type']!).toSet().toList()..sort();
@@ -205,7 +142,6 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
   Future<void> saveVehicle() async {
     final activeUserId = LocalAuthService.currentUserId ?? widget.userId;
     final modelName = selectedVehicle ?? 'Unknown Vehicle';
-    final plate = vehicleType?.trim().isNotEmpty == true ? vehicleType! : '-';
     final ownsRepo = widget.repository == null;
     final repository = widget.repository ?? AppRepository(useRemoteDb: true);
 
@@ -213,7 +149,8 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsAddScreen> {
       await repository.addVehicle(
         userId: activeUserId,
         model: modelName,
-        plate: plate.isEmpty ? '-' : plate,
+        // Plate is not collected during onboarding; set it later from Edit.
+        plate: '-',
         batteryPercent: 0,
         vehicle: selectedVehicle,
         vehicleType: vehicleType,

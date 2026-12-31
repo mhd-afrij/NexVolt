@@ -29,7 +29,9 @@ import '../screens/station/reserve_slot_screen.dart';
 import '../screens/station/station_details_screen.dart';
 import '../screens/station/station_list_screen.dart';
 import '../screens/splash/splash_screen.dart';
+import '../screens/vehicles/vehicle_detail_screen.dart';
 import '../screens/vehicles/vehicle_details_add.dart';
+import '../screens/vehicles/vehicle_edit_screen.dart';
 import '../core/config/app_config.dart';
 import '../core/services/firestore_service.dart';
 import '../core/services/local_auth_service.dart';
@@ -122,6 +124,32 @@ class AppRouter {
           builder: (context, state) => VehicleDetailsAddScreen(
             userId: LocalAuthService.currentUserId ?? '',
             repository: repository,
+          ),
+        ),
+
+        // Legacy alias: the add flow lives at /vehicle-setup.
+        GoRoute(
+          path: '/vehicles/add',
+          name: 'vehicleAddLegacy',
+          redirect: (context, state) => '/vehicle-setup',
+          builder: (context, state) => const SizedBox.shrink(),
+        ),
+        GoRoute(
+          path: '/vehicles/:id',
+          name: 'vehicleDetail',
+          parentNavigatorKey: _rootNavigatorKey,
+          builder: (context, state) => VehicleDetailScreen(
+            repository: repository,
+            vehicleId: state.pathParameters['id'] ?? '',
+          ),
+        ),
+        GoRoute(
+          path: '/vehicles/:id/edit',
+          name: 'vehicleEdit',
+          parentNavigatorKey: _rootNavigatorKey,
+          builder: (context, state) => VehicleEditScreen(
+            repository: repository,
+            vehicleId: state.pathParameters['id'] ?? '',
           ),
         ),
 
