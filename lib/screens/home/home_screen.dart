@@ -140,9 +140,32 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     ];
 
-    final bodyContent = SafeArea(
-      child: ResponsiveContentContainer(
-        child: IndexedStack(index: _currentIndex, children: pages),
+    final isDark = theme.brightness == Brightness.dark;
+    final bodyContent = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: isDark
+            ? const RadialGradient(
+                center: Alignment(0.85, -0.75),
+                radius: 1.25,
+                colors: [
+                  Color(0xFF0E2419),
+                  NexvoltColors.darkBackground,
+                ],
+              )
+            : const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0xFFE1F2E9),
+                  Color(0xFFEAF1EE),
+                  Color(0xFFDCE9E3),
+                ],
+              ),
+      ),
+      child: SafeArea(
+        child: ResponsiveContentContainer(
+          child: IndexedStack(index: _currentIndex, children: pages),
+        ),
       ),
     );
 
@@ -370,10 +393,10 @@ class _DashboardScreenState extends State<_DashboardScreen> {
     }
   }
 
-  Color _batteryColor(int value) {
+  Color _batteryColor(int value, ColorScheme scheme) {
     if (value < 20) return AppColors.batteryLow;
     if (value <= 50) return AppColors.batteryMedium;
-    return AppColors.batteryHigh;
+    return scheme.primary;
   }
 
   String _vehicleImageAsset(VehicleModel vehicle) {
@@ -398,6 +421,10 @@ class _DashboardScreenState extends State<_DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     void openMapExplorer() {
       context.push(
         '/map-explorer',
@@ -443,15 +470,15 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                       height: 48,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: AppColors.primary.withValues(alpha: 0.12),
+                        color: scheme.primary.withValues(alpha: 0.12),
                         border: Border.all(
-                          color: AppColors.primary.withValues(alpha: 0.45),
+                          color: scheme.primary.withValues(alpha: 0.45),
                           width: 1.2,
                         ),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.person_outline_rounded,
-                        color: AppColors.primary,
+                        color: scheme.primary,
                       ),
                     ),
                     const SizedBox(width: AppSpacing.md),
@@ -461,19 +488,19 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                         children: [
                           Text(
                             'Welcome back,',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: AppColors.secondaryText),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.headlineSmall
-                                ?.copyWith(
-                                  color: Theme.of(context).colorScheme.onSurface,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              color: scheme.onSurface,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ],
                       ),
@@ -484,22 +511,20 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                       onPressed: () {
                         GlassBottomSheet.show(
                           context: context,
-                          builder: (_) => const Padding(
-                            padding: EdgeInsets.all(AppSpacing.xl),
+                          builder: (sheetCtx) => Padding(
+                            padding: const EdgeInsets.all(AppSpacing.xl),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   'Notifications',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.white,
-                                  ),
+                                  style: Theme.of(
+                                    sheetCtx,
+                                  ).textTheme.titleLarge,
                                 ),
-                                SizedBox(height: AppSpacing.md),
-                                EmptyState(
+                                const SizedBox(height: AppSpacing.md),
+                                const EmptyState(
                                   icon: Icons.notifications_off_outlined,
                                   title: 'All caught up',
                                   subtitle:
@@ -570,7 +595,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.14),
+                              color: scheme.primary.withValues(alpha: 0.14),
                               borderRadius: BorderRadius.circular(AppRadius.pill),
                             ),
                             child: Row(
@@ -582,7 +607,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
                                     color: hasVehicle
-                                        ? AppColors.primary
+                                        ? scheme.primary
                                         : AppColors.warning,
                                   ),
                                 ),
@@ -591,8 +616,10 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                   hasVehicle ? 'Connected' : 'Add vehicle',
                                   style: TextStyle(
                                     color: hasVehicle
-                                        ? AppColors.primary
-                                        : AppColors.warning,
+                                        ? scheme.primary
+                                        : (isDark
+                                              ? AppColors.warning
+                                              : const Color(0xFFB45309)),
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -607,24 +634,26 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                 Icon(
                                   Icons.battery_charging_full_rounded,
                                   size: 18,
-                                  color: _batteryColor(vehicle.batteryPercent),
+                                  color: _batteryColor(
+                                    vehicle.batteryPercent,
+                                    scheme,
+                                  ),
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
                                   '${vehicle.batteryPercent}%',
-                                  style: Theme.of(context).textTheme.titleLarge
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w800,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
                                 ),
                                 const SizedBox(width: AppSpacing.md),
-                                const Icon(
+                                Icon(
                                   Icons.route_outlined,
                                   size: 16,
-                                  color: AppColors.secondaryText,
+                                  color: scheme.onSurfaceVariant,
                                 ),
                                 const SizedBox(width: 4),
                                 Flexible(
@@ -636,9 +665,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                         '~$estimatedRangeKm km',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelLarge
+                                        style: theme.textTheme.labelLarge
                                             ?.copyWith(
                                               fontWeight: FontWeight.w700,
                                               fontFeatures: const [
@@ -646,10 +673,10 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                               ],
                                             ),
                                       ),
-                                      const Text(
+                                      Text(
                                         'Est. Range',
                                         style: TextStyle(
-                                          color: AppColors.mutedText,
+                                          color: scheme.onSurfaceVariant,
                                           fontSize: 10,
                                         ),
                                       ),
@@ -669,9 +696,11 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                   1.0,
                                 ),
                                 minHeight: 7,
-                                backgroundColor: AppColors.elevated,
+                                backgroundColor: isDark
+                                    ? AppColors.elevated
+                                    : NexvoltColors.lightSurfaceMuted,
                                 valueColor: AlwaysStoppedAnimation<Color>(
-                                  _batteryColor(vehicle.batteryPercent),
+                                  _batteryColor(vehicle.batteryPercent, scheme),
                                 ),
                               ),
                             ),
@@ -687,8 +716,8 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                 ].join(' • '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: AppColors.secondaryText,
+                                style: TextStyle(
+                                  color: scheme.onSurfaceVariant,
                                   fontSize: 13,
                                 ),
                               ),
@@ -697,8 +726,8 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                               hasVehicle
                                   ? 'Ready to charge'
                                   : 'Tap to add your EV',
-                              style: const TextStyle(
-                                color: AppColors.primary,
+                              style: TextStyle(
+                                color: scheme.primary,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -713,10 +742,14 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                       height: 82,
                       clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(
-                        color: AppColors.background,
+                        color: isDark
+                            ? AppColors.background
+                            : NexvoltColors.lightSurfaceMuted,
                         borderRadius: BorderRadius.circular(AppRadius.md),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.10),
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.10)
+                              : NexvoltColors.lightBorder,
                           width: 1,
                         ),
                       ),
@@ -724,16 +757,16 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                           ? Image.asset(
                               _vehicleImageAsset(vehicle),
                               fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => const Icon(
+                              errorBuilder: (_, _, _) => Icon(
                                 Icons.electric_car,
                                 size: 34,
-                                color: AppColors.primary,
+                                color: scheme.primary,
                               ),
                             )
-                          : const Icon(
+                          : Icon(
                               Icons.electric_car,
                               size: 34,
-                              color: AppColors.primary,
+                              color: scheme.primary,
                             ),
                     ),
                   ],
@@ -761,10 +794,10 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                   children: [
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.location_on,
                           size: 16,
-                          color: AppColors.primary,
+                          color: scheme.primary,
                         ),
                         const SizedBox(width: 6),
                         Expanded(
@@ -772,16 +805,16 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                             _locationLabel.split(',').first.trim(),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.secondaryText,
+                            style: TextStyle(
+                              color: scheme.onSurfaceVariant,
                               fontSize: 13,
                             ),
                           ),
                         ),
-                        const Icon(
+                        Icon(
                           Icons.chevron_right_rounded,
                           size: 18,
-                          color: AppColors.mutedText,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ],
                     ),
@@ -794,12 +827,12 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (_loadingWeather)
-                                const SizedBox(
+                                SizedBox(
                                   height: 24,
                                   width: 24,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: AppColors.primary,
+                                    color: scheme.primary,
                                   ),
                                 )
                               else
@@ -807,28 +840,23 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                   _weather == null
                                       ? 'Unavailable'
                                       : '${((_weather!.temperature - 32) * 5 / 9).toStringAsFixed(1)} °C',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .headlineSmall
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                        color: _weather == null
-                                            ? Theme.of(
-                                                context,
-                                              ).colorScheme.onSurface
-                                            : AppColors.primary,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
+                                  style: theme.textTheme.headlineSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: _weather == null
+                                        ? scheme.onSurface
+                                        : scheme.primary,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
                                 ),
                               const SizedBox(height: 4),
                               Text(
                                 _weather?.summary ?? 'Tap for forecast',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: AppColors.secondaryText,
+                                style: TextStyle(
+                                  color: scheme.onSurfaceVariant,
                                   fontSize: 13,
                                 ),
                               ),
@@ -838,7 +866,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                         Icon(
                           _weatherIcon(_weather?.summary),
                           size: 28,
-                          color: AppColors.accent.withValues(alpha: 0.85),
+                          color: scheme.primary.withValues(alpha: 0.85),
                         ),
                       ],
                     ),
@@ -861,21 +889,21 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Row(
+                        Row(
                           children: [
-                            Icon(
+                            const Icon(
                               Icons.star_rounded,
                               size: 16,
                               color: AppColors.star,
                             ),
-                            SizedBox(width: 6),
+                            const SizedBox(width: 6),
                             Expanded(
                               child: Text(
                                 'Favorite Station',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: AppColors.secondaryText,
+                                  color: scheme.onSurfaceVariant,
                                   fontSize: 13,
                                 ),
                               ),
@@ -883,7 +911,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                             Icon(
                               Icons.chevron_right_rounded,
                               size: 18,
-                              color: AppColors.mutedText,
+                              color: scheme.onSurfaceVariant,
                             ),
                           ],
                         ),
@@ -892,8 +920,9 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                           station?.name ?? 'No favorite yet',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
@@ -901,8 +930,8 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                               'Tap to save your preferred station',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.secondaryText,
+                          style: TextStyle(
+                            color: scheme.onSurfaceVariant,
                             fontSize: 12,
                           ),
                         ),
@@ -914,21 +943,25 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.elevated,
+                              color: isDark
+                                  ? AppColors.elevated
+                                  : NexvoltColors.lightSurfaceMuted,
                               borderRadius: BorderRadius.circular(
                                 AppRadius.pill,
                               ),
                               border: Border.all(
-                                color: AppColors.accent.withValues(alpha: 0.35),
+                                color: scheme.primary.withValues(alpha: 0.35),
                               ),
                             ),
                             child: Text(
                               '${station.distanceKm.toStringAsFixed(1)} km',
-                              style: const TextStyle(
-                                color: AppColors.white,
+                              style: TextStyle(
+                                color: scheme.onSurface,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                fontFeatures: [FontFeature.tabularFigures()],
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                             ),
                           )
@@ -939,8 +972,8 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                             child: FilledButton.icon(
                               onPressed: widget.onGoToStations,
                               style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.primary,
-                                foregroundColor: AppColors.background,
+                                backgroundColor: scheme.primary,
+                                foregroundColor: scheme.onPrimary,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 10,
                                 ),
@@ -996,18 +1029,19 @@ class _DashboardScreenState extends State<_DashboardScreen> {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.location_on_outlined,
                       size: 18,
-                      color: AppColors.primary,
+                      color: scheme.primary,
                     ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         'Map Explorer',
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                     OutlinedButton.icon(
@@ -1019,7 +1053,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                         ),
                         minimumSize: Size.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        side: const BorderSide(color: AppColors.border),
+                        side: BorderSide(color: theme.dividerColor),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(AppRadius.pill),
                         ),
@@ -1100,8 +1134,8 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                               child: FilledButton.icon(
                                 onPressed: widget.onGoToStations,
                                 style: FilledButton.styleFrom(
-                                  backgroundColor: AppColors.primary,
-                                  foregroundColor: AppColors.background,
+                                  backgroundColor: scheme.primary,
+                                  foregroundColor: scheme.onPrimary,
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 12,
                                     vertical: 8,
@@ -1150,8 +1184,8 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                   FloatingActionButton.small(
                                     heroTag: 'map-refresh',
                                     tooltip: 'Refresh current location',
-                                    backgroundColor: AppColors.primary,
-                                    foregroundColor: AppColors.background,
+                                    backgroundColor: scheme.primary,
+                                    foregroundColor: scheme.onPrimary,
                                     onPressed: () => _loadLocationAndWeather(
                                       forceRefresh: true,
                                     ),
@@ -1199,14 +1233,14 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                       height: 44,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: AppColors.primary.withValues(alpha: 0.14),
+                        color: scheme.primary.withValues(alpha: 0.14),
                         border: Border.all(
-                          color: AppColors.primary.withValues(alpha: 0.35),
+                          color: scheme.primary.withValues(alpha: 0.35),
                         ),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.bolt_rounded,
-                        color: AppColors.primary,
+                        color: scheme.primary,
                         size: 22,
                       ),
                     ),
@@ -1217,8 +1251,9 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                         children: [
                           Text(
                             'Recent Charging',
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                           const SizedBox(height: 4),
                           if (latest != null)
@@ -1228,25 +1263,25 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: 0.14),
+                                color: scheme.primary.withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(
                                   AppRadius.pill,
                                 ),
                               ),
                               child: Text(
                                 'Completed · ${_relativeTime(latest.timestamp)}',
-                                style: const TextStyle(
-                                  color: AppColors.primary,
+                                style: TextStyle(
+                                  color: scheme.primary,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
                             )
                           else
-                            const Text(
+                            Text(
                               'No recent sessions',
                               style: TextStyle(
-                                color: AppColors.secondaryText,
+                                color: scheme.onSurfaceVariant,
                                 fontSize: 12,
                               ),
                             ),
@@ -1259,30 +1294,31 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                         children: [
                           Text(
                             '${latest.energyKwh.toStringAsFixed(1)} kWh',
-                            style: Theme.of(context).textTheme.labelLarge
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
                           Text(
                             'LKR $estCostLkr',
-                            style: const TextStyle(
-                              color: AppColors.secondaryText,
+                            style: TextStyle(
+                              color: scheme.onSurfaceVariant,
                               fontSize: 11,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(width: 6),
                     ],
-                    const Icon(
+                    Icon(
                       Icons.chevron_right_rounded,
                       size: 18,
-                      color: AppColors.mutedText,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ],
                 ),
@@ -1341,7 +1377,7 @@ class _InteractiveCockpitCardState extends State<_InteractiveCockpitCard> {
             borderRadius: borderRadius,
             border: Border.all(
               color: isLight
-                  ? Colors.white.withValues(alpha: 0.75)
+                  ? Colors.white.withValues(alpha: 0.90)
                   : (widget.borderColor ?? AppColors.border),
             ),
             boxShadow: isLight
@@ -1369,8 +1405,12 @@ class _InteractiveCockpitCardState extends State<_InteractiveCockpitCard> {
                       }
                     },
                     borderRadius: borderRadius,
-                    splashColor: AppColors.primary.withValues(alpha: 0.10),
-                    highlightColor: AppColors.primary.withValues(alpha: 0.05),
+                    splashColor: theme.colorScheme.primary.withValues(
+                      alpha: 0.10,
+                    ),
+                    highlightColor: theme.colorScheme.primary.withValues(
+                      alpha: 0.05,
+                    ),
                     child: Padding(padding: widget.padding, child: widget.child),
                   ),
           ),
@@ -1410,26 +1450,34 @@ class _OfflineMapPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.background,
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.background : const Color(0xFFDDECE4),
         gradient: RadialGradient(
-          center: Alignment(0.25, -0.2),
+          center: const Alignment(0.25, -0.2),
           radius: 0.95,
-          colors: [
-            AppColors.elevated,
-            AppColors.background,
-          ],
+          colors: isDark
+              ? const [AppColors.elevated, AppColors.background]
+              : const [Color(0xFFEAF5EF), Color(0xFFD0E6DA)],
         ),
       ),
       child: Stack(
         children: [
           CustomPaint(
-            painter: _RadarGridPainter(),
+            painter: _RadarGridPainter(isDark: isDark, primary: scheme.primary),
             size: Size.infinite,
           ),
           Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.lg,
+              54,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.end,
@@ -1440,27 +1488,29 @@ class _OfflineMapPlaceholder extends StatelessWidget {
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.surface.withValues(alpha: 0.92),
+                    color: isDark
+                        ? AppColors.surface.withValues(alpha: 0.92)
+                        : Colors.white.withValues(alpha: 0.88),
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                     border: Border.all(
-                      color: AppColors.primary.withValues(alpha: 0.4),
+                      color: scheme.primary.withValues(alpha: 0.4),
                     ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.ev_station_rounded,
                         size: 14,
-                        color: AppColors.primary,
+                        color: scheme.primary,
                       ),
                       const SizedBox(width: 6),
                       Text(
                         stationCount > 0
                             ? '$stationCount nearby stations'
                             : locationLabel.split(',').first.trim(),
-                        style: const TextStyle(
-                          color: AppColors.white,
+                        style: TextStyle(
+                          color: scheme.onSurface,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
@@ -1468,12 +1518,13 @@ class _OfflineMapPlaceholder extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: AppSpacing.sm),
+                const SizedBox(height: AppSpacing.xs),
                 Text(
                   'Tap to open station explorer',
                   style: TextStyle(
-                    color: AppColors.secondaryText.withValues(alpha: 0.95),
+                    color: scheme.onSurfaceVariant,
                     fontSize: 12,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ],
@@ -1486,10 +1537,15 @@ class _OfflineMapPlaceholder extends StatelessWidget {
 }
 
 class _RadarGridPainter extends CustomPainter {
+  const _RadarGridPainter({required this.isDark, required this.primary});
+
+  final bool isDark;
+  final Color primary;
+
   @override
   void paint(Canvas canvas, Size size) {
     final gridPaint = Paint()
-      ..color = AppColors.primary.withValues(alpha: 0.07)
+      ..color = primary.withValues(alpha: isDark ? 0.07 : 0.12)
       ..strokeWidth = 1;
     const step = 28.0;
     for (double x = 0; x < size.width; x += step) {
@@ -1501,19 +1557,20 @@ class _RadarGridPainter extends CustomPainter {
     final center = Offset(size.width * 0.52, size.height * 0.42);
     final ringPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..color = AppColors.primary.withValues(alpha: 0.14)
+      ..color = primary.withValues(alpha: isDark ? 0.14 : 0.22)
       ..strokeWidth = 1.2;
     canvas.drawCircle(center, 34, ringPaint);
     canvas.drawCircle(center, 68, ringPaint);
     canvas.drawCircle(
       center,
       5,
-      Paint()..color = AppColors.primary,
+      Paint()..color = primary,
     );
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _RadarGridPainter oldDelegate) =>
+      oldDelegate.isDark != isDark || oldDelegate.primary != primary;
 }
 
 class _QuickActionsRow extends StatelessWidget {
@@ -1644,7 +1701,7 @@ class _QuickActionTile extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 22, color: AppColors.primary),
+          Icon(icon, size: 22, color: Theme.of(context).colorScheme.primary),
           const SizedBox(height: 6),
           Text(
             label,
@@ -1652,6 +1709,7 @@ class _QuickActionTile extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurface,
               fontWeight: FontWeight.w600,
               height: 1.2,
             ),
@@ -1675,18 +1733,26 @@ class _MapMiniButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: AppColors.surface.withValues(alpha: 0.9),
-        shape: const CircleBorder(side: BorderSide(color: AppColors.border)),
+        color: isDark
+            ? AppColors.surface.withValues(alpha: 0.9)
+            : Colors.white.withValues(alpha: 0.92),
+        shape: CircleBorder(
+          side: BorderSide(
+            color: isDark ? AppColors.border : NexvoltColors.lightBorder,
+          ),
+        ),
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: onPressed,
           child: SizedBox(
             width: 34,
             height: 34,
-            child: Icon(icon, size: 18, color: AppColors.white),
+            child: Icon(icon, size: 18, color: theme.colorScheme.onSurface),
           ),
         ),
       ),

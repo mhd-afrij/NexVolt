@@ -42,10 +42,12 @@ class GlassCard extends StatelessWidget {
     final stroke =
         borderColor ??
         (glow
-            ? AppColors.primary.withValues(alpha: 0.38)
+            ? (isDark
+                  ? AppColors.primary.withValues(alpha: 0.38)
+                  : NexvoltColors.primaryDark.withValues(alpha: 0.35))
             : (isDark
                   ? AppColors.border
-                  : Colors.white.withValues(alpha: 0.68)));
+                  : Colors.white.withValues(alpha: 0.88)));
 
     Widget content = Container(
       padding: padding,
@@ -326,7 +328,11 @@ class GlassTextField extends StatelessWidget {
         hintText: hintText,
         counterText: '',
         prefixIcon: prefixIcon != null
-            ? Icon(prefixIcon, color: AppColors.secondaryText, size: 20)
+            ? Icon(
+                prefixIcon,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                size: 20,
+              )
             : null,
         suffixIcon: suffixIcon,
       ),
@@ -526,12 +532,14 @@ class BatteryIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = Theme.of(context).colorScheme;
     final clamped = percent.clamp(0, 100);
     final color = clamped <= 20
         ? AppColors.error
         : clamped <= 45
         ? AppColors.warning
-        : AppColors.primary;
+        : scheme.primary;
 
     return Row(
       children: [
@@ -541,7 +549,9 @@ class BatteryIndicator extends StatelessWidget {
             child: LinearProgressIndicator(
               value: clamped / 100,
               minHeight: 7,
-              backgroundColor: AppColors.elevated,
+              backgroundColor: isDark
+                  ? AppColors.elevated
+                  : NexvoltColors.lightSurfaceMuted,
               valueColor: AlwaysStoppedAnimation<Color>(color),
             ),
           ),
@@ -574,7 +584,8 @@ class StationAvailabilityBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = available ? AppColors.primary : AppColors.warning;
+    final scheme = Theme.of(context).colorScheme;
+    final color = available ? scheme.primary : AppColors.warning;
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.sm + 2,
@@ -707,6 +718,7 @@ class GlassBottomNavigation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = Theme.of(context).colorScheme;
     return SafeArea(
       top: false,
       child: Padding(
@@ -724,15 +736,19 @@ class GlassBottomNavigation extends StatelessWidget {
               decoration: BoxDecoration(
                 color: isDark
                     ? const Color(0xE0101713)
-                    : const Color(0xE6141816),
+                    : Colors.white.withValues(alpha: 0.78),
                 borderRadius: BorderRadius.circular(AppRadius.pill),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.14),
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.14)
+                      : Colors.white.withValues(alpha: 0.92),
                   width: 1,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.28),
+                    color: isDark
+                        ? Colors.black.withValues(alpha: 0.28)
+                        : const Color(0x1A09140E),
                     blurRadius: 24,
                     offset: const Offset(0, 10),
                   ),
@@ -742,13 +758,15 @@ class GlassBottomNavigation extends StatelessWidget {
                 data: NavigationBarThemeData(
                   height: 64,
                   backgroundColor: Colors.transparent,
-                  indicatorColor: AppColors.primary.withValues(alpha: 0.20),
+                  indicatorColor: scheme.primary.withValues(alpha: 0.16),
                   iconTheme: WidgetStateProperty.resolveWith((states) {
                     final selected = states.contains(WidgetState.selected);
                     return IconThemeData(
                       color: selected
-                          ? AppColors.primary
-                          : Colors.white.withValues(alpha: 0.72),
+                          ? scheme.primary
+                          : (isDark
+                                ? Colors.white.withValues(alpha: 0.72)
+                                : NexvoltColors.lightSecondaryText),
                       size: 22,
                     );
                   }),
@@ -756,8 +774,10 @@ class GlassBottomNavigation extends StatelessWidget {
                     final selected = states.contains(WidgetState.selected);
                     return TextStyle(
                       color: selected
-                          ? AppColors.white
-                          : Colors.white.withValues(alpha: 0.68),
+                          ? (isDark ? AppColors.white : NexvoltColors.lightText)
+                          : (isDark
+                                ? Colors.white.withValues(alpha: 0.68)
+                                : NexvoltColors.lightSecondaryText),
                       fontSize: 11,
                       fontWeight:
                           selected ? FontWeight.w600 : FontWeight.w500,
@@ -780,7 +800,7 @@ class GlassBottomNavigation extends StatelessWidget {
   }
 }
 
-/// Helper for displaying a dark glass modal bottom sheet.
+/// Helper for displaying a dark or frosted-light glass modal bottom sheet.
 class GlassBottomSheet {
   GlassBottomSheet._();
 
@@ -788,12 +808,17 @@ class GlassBottomSheet {
     required BuildContext context,
     required WidgetBuilder builder,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return showModalBottomSheet<T>(
       context: context,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-        side: BorderSide(color: AppColors.border),
+      backgroundColor: isDark ? AppColors.surface : const Color(0xF5FFFFFF),
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.xl),
+        ),
+        side: BorderSide(
+          color: isDark ? AppColors.border : NexvoltColors.lightBorder,
+        ),
       ),
       isScrollControlled: true,
       builder: builder,
