@@ -1,0 +1,48 @@
+name: Deploy NexVolt Web to Firebase Hosting
+
+on:
+  push:
+    branches:
+      - main
+      - feat/**
+  workflow_dispatch:
+
+jobs:
+  build_and_deploy:
+    name: Analyze, Test, Build Web & Deploy
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run tests
+        run: flutter test
+
+      - name: Build web release
+        run: flutter build web --release
+
+      - name: Deploy to Firebase Hosting (Service Account)
+        if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_NEXVOLT_D1E0C != '' }}
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_NEXVOLT_D1E0C }}
+          channelId: live
+          projectId: nexvolt-d1e0c
+
+      - name: Deploy to Firebase Hosting (Firebase CI Token)
+        if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_NEXVOLT_D1E0C == '' && secrets.FIREBASE_TOKEN != '' }}
+        run: npx --yes firebase-tools deploy --only hosting --project nexvolt-d1e0c --token "${{ secrets.FIREBASE_TOKEN }}"

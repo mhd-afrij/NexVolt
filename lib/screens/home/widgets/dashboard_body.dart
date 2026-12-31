@@ -48,6 +48,7 @@ class _DashboardBodyState extends State<DashboardBody> {
     AppConfig.fallbackLatitude,
     AppConfig.fallbackLongitude,
   );
+  bool _usingFallbackLocation = false;
   bool _loadingWeather = true;
   GoogleMapController? _mapController;
 
@@ -79,6 +80,7 @@ class _DashboardBodyState extends State<DashboardBody> {
 
     try {
       final location = await LocationService.getCurrentLocation();
+      final usedFallback = location == null;
       if (location != null) {
         _currentLatLng = LatLng(location.latitude, location.longitude);
         _locationLabel = await LocationService.readableName(
@@ -101,6 +103,7 @@ class _DashboardBodyState extends State<DashboardBody> {
       if (!mounted) return;
       setState(() {
         _weather = weather;
+        _usingFallbackLocation = usedFallback;
         _loadingWeather = false;
       });
     } catch (e) {
@@ -108,6 +111,7 @@ class _DashboardBodyState extends State<DashboardBody> {
       if (!mounted) return;
       setState(() {
         _weather = null;
+        _usingFallbackLocation = true;
         _locationLabel = 'Location unavailable';
         _loadingWeather = false;
       });
@@ -161,11 +165,13 @@ class _DashboardBodyState extends State<DashboardBody> {
                 locationLabel: _locationLabel,
                 weather: _weather,
                 loading: _loadingWeather,
+                usingFallbackLocation: _usingFallbackLocation,
                 onTap: () => context.push(
                   '/weather',
                   extra: {
                     'latitude': _currentLatLng.latitude,
                     'longitude': _currentLatLng.longitude,
+                    'usingFallbackLocation': _usingFallbackLocation,
                   },
                 ),
                 onRetry: () => _loadLocationAndWeather(forceRefresh: true),

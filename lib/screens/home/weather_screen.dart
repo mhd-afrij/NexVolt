@@ -18,11 +18,13 @@ class WeatherScreen extends StatefulWidget {
     required this.repository,
     required this.initialLatitude,
     required this.initialLongitude,
+    this.initialUsingFallbackLocation = false,
   });
 
   final AppRepository repository;
   final double initialLatitude;
   final double initialLongitude;
+  final bool initialUsingFallbackLocation;
 
   @override
   State<WeatherScreen> createState() => _WeatherScreenState();
@@ -52,10 +54,12 @@ class _WeatherScreenState extends State<WeatherScreen> {
   String? _errorMessage;
   Timer? _timer;
   bool _loading = true;
+  late bool _usingFallbackLocation;
 
   @override
   void initState() {
     super.initState();
+    _usingFallbackLocation = widget.initialUsingFallbackLocation;
     _latController = TextEditingController(
       text: widget.initialLatitude.toStringAsFixed(4),
     );
@@ -100,6 +104,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
 
     _latController.text = location.latitude.toStringAsFixed(4);
     _lonController.text = location.longitude.toStringAsFixed(4);
+    _usingFallbackLocation = false;
     await _refreshWeather(forceRefresh: true);
   }
 
@@ -193,6 +198,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
     _latController.text = result.latitude.toStringAsFixed(6);
     _lonController.text = result.longitude.toStringAsFixed(6);
     _label = result.formattedAddress;
+    _usingFallbackLocation = false;
     await _refreshWeather(forceRefresh: true);
   }
 
@@ -332,57 +338,157 @@ class _WeatherScreenState extends State<WeatherScreen> {
                               ),
                             ],
                           )
-                        : Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                _getWeatherIcon(_weather!.summary),
-                                color: scheme.primary,
-                                size: 36,
-                              ),
-                              const SizedBox(width: AppSpacing.md),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const DataAvailabilityBadge(
-                                      state: DataAvailabilityState.live,
-                                      detail:
-                                          'Live weather from OpenWeather / Open-Meteo',
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      _label.split(',').first.trim(),
-                                      style: theme.textTheme.titleMedium,
-                                    ),
-                                    Text(
-                                      '${_weather!.temperature.toStringAsFixed(1)} °C',
-                                      style: theme.textTheme.headlineSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                            color: scheme.primary,
-                                            fontFeatures: const [
-                                              FontFeature.tabularFigures(),
-                                            ],
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    _getWeatherIcon(_weather!.summary),
+                                    color: scheme.primary,
+                                    size: 36,
+                                  ),
+                                  const SizedBox(width: AppSpacing.md),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        DataAvailabilityBadge(
+                                          state: _weather!.isFromCache
+                                              ? DataAvailabilityState.estimated
+                                              : DataAvailabilityState.live,
+                                          detail:
+                                              '${_weather!.source} · ${_weather!.isFromCache ? 'Cached (5m TTL)' : 'Live'}',
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          _label.split(',').first.trim(),
+                                          style: theme.textTheme.titleMedium,
+                                        ),
+                                        Text(
+                                          '${_weather!.temperature.toStringAsFixed(1)} °C',
+                                          style: theme.textTheme.headlineSmall
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                                color: scheme.primary,
+                                                fontFeatures: const [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
+                                        ),
+                                        Text(_weather!.summary),
+                                        if (_usingFallbackLocation) ...[
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            'GPS unavailable — showing default coordinates',
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color: NexvoltColors.warning,
+                                                ),
                                           ),
+                                        ],
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          'Last update: ${_weather!.fetchedAt.toLocal().toString().substring(0, 19)}',
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: scheme.onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ],
                                     ),
-                                    Text(_weather!.summary),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      'Last update: ${_weather!.fetchedAt.toLocal().toString().substring(0, 19)}',
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        color: scheme.onSurfaceVariant,
+                                  ),
+                                ],
+                              ),
+                              if (_weather!.feelsLikeC != null ||
+                                  _weather!.humidityPercent != null ||
+                                  _weather!.windSpeedKmh != null) ...[
+                                const SizedBox(height: AppSpacing.md),
+                                Wrap(
+                                  spacing: AppSpacing.md,
+                                  runSpacing: AppSpacing.sm,
+                                  children: [
+                                    if (_weather!.feelsLikeC != null)
+                                      _WeatherMetricChip(
+                                        icon: Icons.thermostat_outlined,
+                                        label: 'Feels like',
+                                        value:
+                                            '${_weather!.feelsLikeC!.toStringAsFixed(1)} °C',
                                       ),
-                                    ),
+                                    if (_weather!.humidityPercent != null)
+                                      _WeatherMetricChip(
+                                        icon: Icons.water_drop_outlined,
+                                        label: 'Humidity',
+                                        value: '${_weather!.humidityPercent}%',
+                                      ),
+                                    if (_weather!.windSpeedKmh != null)
+                                      _WeatherMetricChip(
+                                        icon: Icons.air_rounded,
+                                        label: 'Wind',
+                                        value:
+                                            '${_weather!.windSpeedKmh!.toStringAsFixed(1)} km/h',
+                                      ),
                                   ],
                                 ),
-                              ),
+                              ],
                             ],
                           ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _WeatherMetricChip extends StatelessWidget {
+  const _WeatherMetricChip({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHigh.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: theme.dividerColor),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: scheme.primary),
+          const SizedBox(width: 6),
+          Text(
+            '$label: ',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          Text(
+            value,
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurface,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ),
     );
   }
