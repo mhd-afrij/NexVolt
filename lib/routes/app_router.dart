@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../models/station_model.dart';
 import '../screens/auth/auth_check_screen.dart';
 import '../screens/auth/welcome_screen.dart';
 import '../screens/auth/language_screen.dart';
@@ -23,6 +24,7 @@ import '../screens/planner/plan_trip_screen.dart';
 import '../screens/planner/trip_history_screen.dart';
 import '../screens/planner/trip_planner_screen.dart';
 import '../screens/profile/favorites_screen.dart';
+import '../screens/profile/notification_screen.dart';
 import '../screens/profile/profile_screen.dart';
 import '../screens/station/map_screen.dart';
 import '../screens/station/reserve_slot_screen.dart';
@@ -219,18 +221,23 @@ class AppRouter {
           path: '/booking',
           name: 'booking',
           parentNavigatorKey: _rootNavigatorKey,
-          builder: (context, state) => BookingScreen(repository: repository),
+          builder: (context, state) => BookingScreen(
+            repository: repository,
+            bookingExtra: state.extra as Map<String, dynamic>?,
+          ),
         ),
         GoRoute(
           path: '/stations/:id',
           name: 'stationDetails',
           parentNavigatorKey: _rootNavigatorKey,
           builder: (context, state) {
+            final extra = state.extra as Map<String, dynamic>?;
             final tabIndex =
                 int.tryParse(state.uri.queryParameters['tab'] ?? '0') ?? 0;
             return StationDetailsScreen(
               repository: repository,
-              station: null,
+              stationId: state.pathParameters['id'],
+              station: extra?['station'] as StationModel?,
               mainTabIndex: tabIndex,
             );
           },
@@ -239,8 +246,17 @@ class AppRouter {
           path: '/reserve-slot',
           name: 'reserveSlot',
           parentNavigatorKey: _rootNavigatorKey,
-          builder: (context, state) =>
-              ReserveSlotScreen(repository: repository),
+          builder: (context, state) {
+            final extra = state.extra as Map<String, dynamic>?;
+            return ReserveSlotScreen(
+              repository: repository,
+              station: extra?['station'] as StationModel?,
+              stationId: extra?['stationId'] as String?,
+              stationName: extra?['stationName'] as String?,
+              initialChargerType: extra?['initialChargerType'] as String?,
+              amountLkr: (extra?['amountLkr'] as num?)?.toDouble(),
+            );
+          },
         ),
 
         // Map Explorer (full-screen)
@@ -282,12 +298,19 @@ class AppRouter {
           },
         ),
 
-        // Favorites (full-screen)
+        // Favorites & Notifications (full-screen)
         GoRoute(
           path: '/favorites',
           name: 'favorites',
           parentNavigatorKey: _rootNavigatorKey,
           builder: (context, state) => FavoritesScreen(repository: repository),
+        ),
+        GoRoute(
+          path: '/notifications',
+          name: 'notifications',
+          parentNavigatorKey: _rootNavigatorKey,
+          builder: (context, state) =>
+              NotificationScreen(repository: repository),
         ),
 
         // Booking & Payment routes
@@ -302,13 +325,18 @@ class AppRouter {
           path: '/payment',
           name: 'payment',
           parentNavigatorKey: _rootNavigatorKey,
-          builder: (context, state) => const PaymentScreen(),
+          builder: (context, state) => PaymentScreen(
+            repository: repository,
+            bookingExtra: state.extra as Map<String, dynamic>?,
+          ),
         ),
         GoRoute(
           path: '/booking-success',
           name: 'bookingSuccess',
           parentNavigatorKey: _rootNavigatorKey,
-          builder: (context, state) => const BookingSuccessScreen(),
+          builder: (context, state) => BookingSuccessScreen(
+            bookingExtra: state.extra as Map<String, dynamic>?,
+          ),
         ),
 
         // Trip Planner routes
@@ -337,7 +365,8 @@ class AppRouter {
           path: '/charging',
           name: 'chargingProgress',
           parentNavigatorKey: _rootNavigatorKey,
-          builder: (context, state) => const ChargingProgressScreen(),
+          builder: (context, state) =>
+              ChargingProgressScreen(repository: repository),
         ),
         GoRoute(
           path: '/charging-complete',

@@ -8,9 +8,10 @@ import '../../widgets/booking_card.dart';
 import '../../widgets/nexvolt_ui.dart';
 
 class BookingScreen extends StatelessWidget {
-  const BookingScreen({super.key, this.repository});
+  const BookingScreen({super.key, this.repository, this.bookingExtra});
 
   final AppRepository? repository;
+  final Map<String, dynamic>? bookingExtra;
 
   String _formatDateTime(DateTime dt) {
     final y = dt.year;
@@ -19,6 +20,18 @@ class BookingScreen extends StatelessWidget {
     final hh = dt.hour.toString().padLeft(2, '0');
     final mm = dt.minute.toString().padLeft(2, '0');
     return '$y-$m-$d $hh:$mm';
+  }
+
+  void _proceedToPayment(BuildContext context, BookingModel booking) {
+    final extra = <String, dynamic>{
+      'bookingId': booking.id,
+      'stationName': booking.stationName,
+      'scheduledAt': booking.scheduledAt,
+      'amountLkr': booking.amountLkr,
+      if (bookingExtra?['chargerType'] != null)
+        'chargerType': bookingExtra!['chargerType'],
+    };
+    context.push('/payment', extra: extra);
   }
 
   @override
@@ -36,6 +49,11 @@ class BookingScreen extends StatelessWidget {
           ),
           actions: [
             IconButton(
+              onPressed: () => context.push('/booking-history'),
+              icon: const Icon(Icons.receipt_long_outlined),
+              tooltip: 'Booking History',
+            ),
+            IconButton(
               onPressed: () => context.push('/stations'),
               icon: const Icon(Icons.add_circle_outline),
               tooltip: 'Book New Slot',
@@ -44,16 +62,23 @@ class BookingScreen extends StatelessWidget {
         ),
         body: ResponsiveContentContainer(
           child: StreamBuilder<List<BookingModel>>(
-            stream:
-                repository?.watchBookings() ??
+            stream: repository?.watchBookings() ??
                 Stream<List<BookingModel>>.value(const []),
             builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const EmptyStateView(
+                  icon: Icons.cloud_off_rounded,
+                  title: 'Unable to load bookings',
+                  subtitle: 'Check your connection and try again.',
+                );
+              }
+
               final all = snapshot.data ?? const <BookingModel>[];
               final upcoming = all
-                  .where((b) => b.status == 'reserved')
+                  .where((b) => b.status.toLowerCase() == 'reserved')
                   .toList(growable: false);
               final history = all
-                  .where((b) => b.status != 'reserved')
+                  .where((b) => b.status.toLowerCase() != 'reserved')
                   .toList(growable: false);
 
               return TabBarView(
@@ -73,13 +98,16 @@ class BookingScreen extends StatelessWidget {
                             ...upcoming.map(
                               (b) => BookingCard(
                                 title: b.stationName,
-                                subtitle: _formatDateTime(b.scheduledAt),
+                                subtitle:
+                                    '${_formatDateTime(b.scheduledAt)} · LKR ${b.amountLkr.toStringAsFixed(0)}',
                                 statusLabel: b.status,
+                                onTap: () => _proceedToPayment(context, b),
                               ),
                             ),
                             const SizedBox(height: AppSpacing.md),
                             FilledButton.icon(
-                              onPressed: () => context.push('/payment'),
+                              onPressed: () =>
+                                  _proceedToPayment(context, upcoming.first),
                               icon: const Icon(Icons.payment),
                               label: const Text('Proceed to Payment'),
                             ),
@@ -99,8 +127,8 @@ class BookingScreen extends StatelessWidget {
                                 (b) => BookingCard(
                                   title: b.stationName,
                                   subtitle: b.energyKwh != null
-                                      ? '${b.energyKwh!.toStringAsFixed(1)} kWh delivered'
-                                      : _formatDateTime(b.scheduledAt),
+                                      ? '${b.energyKwh!.toStringAsFixed(1)} kWh delivered · LKR ${b.amountLkr.toStringAsFixed(0)}'
+                                      : '${_formatDateTime(b.scheduledAt)} · LKR ${b.amountLkr.toStringAsFixed(0)}',
                                   statusLabel: b.status,
                                 ),
                               )

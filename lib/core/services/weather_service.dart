@@ -62,7 +62,7 @@ class WeatherService {
         'lat': '$latitude',
         'lon': '$longitude',
         'appid': key,
-        'units': 'imperial',
+        'units': 'metric',
       },
     );
 
@@ -107,7 +107,7 @@ class WeatherService {
         'latitude': '$latitude',
         'longitude': '$longitude',
         'current': 'temperature_2m,weather_code',
-        'temperature_unit': 'fahrenheit',
+        'temperature_unit': 'celsius',
       },
     );
 

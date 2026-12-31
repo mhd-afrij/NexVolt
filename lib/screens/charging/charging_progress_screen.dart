@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -5,37 +6,156 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/data_availability.dart';
+import '../../core/services/firestore_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../widgets/data_availability_badge.dart';
 import '../../widgets/nexvolt_ui.dart';
 
 class ChargingProgressScreen extends StatefulWidget {
-  const ChargingProgressScreen({super.key});
+  const ChargingProgressScreen({super.key, this.repository});
+
+  final AppRepository? repository;
 
   @override
   State<ChargingProgressScreen> createState() => _ChargingProgressScreenState();
 }
 
-class _ChargingProgressScreenState extends State<ChargingProgressScreen> {
-  double _progress = 0.56;
+class _ChargingProgressScreenState extends State<ChargingProgressScreen>
+    with SingleTickerProviderStateMixin {
+  static const double _initialProgress = 0.56;
+  static const double _tariffLkrPerKwh = 68.0;
+  static const double _maxSessionKwh = 25.0;
+
+  double _progress = _initialProgress;
+  int _elapsedSeconds = 0;
+  bool _isCompleting = false;
+  bool _sessionSaved = false;
+
+  Timer? _tickTimer;
+  late final AnimationController _pulseController;
+  StreamSubscription<dynamic>? _sessionSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..repeat(reverse: true);
+
+    _tickTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (!mounted || _isCompleting) return;
+      setState(() {
+        _elapsedSeconds += 2;
+        _progress = (_progress + 0.01).clamp(0.0, 1.0);
+      });
+      if (_progress >= 1.0) {
+        _completeCharging();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _tickTimer?.cancel();
+    _tickTimer = null;
+    _sessionSubscription?.cancel();
+    _sessionSubscription = null;
+    _pulseController.dispose();
+    super.dispose();
+  }
+
+  double _finite(double value, [double fallback = 0.0]) =>
+      value.isFinite ? value : fallback;
+
+  Map<String, dynamic>? _routeExtras(BuildContext context) {
+    try {
+      final extra = GoRouterState.of(context).extra;
+      return extra is Map<String, dynamic> ? extra : null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   void _boost() {
+    if (_isCompleting) return;
     setState(() {
       _progress = (_progress + 0.1).clamp(0.0, 1.0);
     });
+    if (_progress >= 1.0) {
+      _completeCharging();
+    }
+  }
+
+  Future<void> _completeCharging() async {
+    if (_isCompleting) return;
+    _isCompleting = true;
+    _tickTimer?.cancel();
+
+    final extras = _routeExtras(context);
+    final stationName =
+        (extras?['stationName'] as String?)?.trim().isNotEmpty == true
+            ? (extras!['stationName'] as String).trim()
+            : 'NexVolt Fast Charger';
+    final chargerId = (extras?['chargerId'] as String?)?.trim();
+
+    final safeProgress = _finite(_progress, _initialProgress).clamp(0.0, 1.0);
+    final deltaProgress = (safeProgress - _initialProgress).clamp(0.05, 1.0);
+    final energyKwh = double.parse(
+      (_finite(deltaProgress * _maxSessionKwh, 1.0)).toStringAsFixed(2),
+    );
+    final costLkr = (energyKwh * _tariffLkrPerKwh).round();
+    final durationMinutes = (_elapsedSeconds / 60).ceil().clamp(1, 999);
+    final finalPercent = (safeProgress * 100).round().clamp(0, 100);
+
+    if (!_sessionSaved && widget.repository != null) {
+      _sessionSaved = true;
+      try {
+        await widget.repository!.addChargingActivity(
+          stationName: stationName,
+          energyKwh: energyKwh,
+        );
+      } catch (_) {
+        // Offline / local fallback already handled by repository.
+      }
+    }
+
+    if (!mounted) return;
+    context.push(
+      '/charging-complete',
+      extra: <String, dynamic>{
+        'stationName': stationName,
+        if (chargerId != null && chargerId.isNotEmpty) 'chargerId': chargerId,
+        'energyKwh': energyKwh,
+        'costLkr': costLkr,
+        'durationMinutes': durationMinutes,
+        'finalPercent': finalPercent,
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final percentage = (_progress * 100).round();
-    final energyKwh = (percentage * 0.155).toStringAsFixed(1);
-    final estCost = (percentage * 12).round();
+    final extras = _routeExtras(context);
+    final stationName =
+        (extras?['stationName'] as String?)?.trim().isNotEmpty == true
+            ? (extras!['stationName'] as String).trim()
+            : 'NexVolt Fast Charger';
+
+    final safeProgress = _finite(_progress, _initialProgress).clamp(0.0, 1.0);
+    final percentage = (safeProgress * 100).round();
+    final energyKwhValue = _finite(
+      (safeProgress - _initialProgress).clamp(0.05, 1.0) * _maxSessionKwh,
+      1.0,
+    );
+    final energyKwh = energyKwhValue.toStringAsFixed(1);
+    final estCost = (energyKwhValue * _tariffLkrPerKwh).round();
     final remainingKm = ((100 - percentage) * 1.8).round();
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Charging'),
+        title: Text(stationName),
         actions: const [
           Padding(
             padding: EdgeInsets.only(right: AppSpacing.md),
@@ -80,12 +200,16 @@ class _ChargingProgressScreenState extends State<ChargingProgressScreen> {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  ChargingProgressRing(
-                    progress: _progress,
-                    size: 168,
-                    strokeWidth: 11,
-                    centerLabel: '$percentage%',
-                    subtitle: 'Charging',
+                  FadeTransition(
+                    opacity: Tween<double>(begin: 0.9, end: 1.0)
+                        .animate(_pulseController),
+                    child: ChargingProgressRing(
+                      progress: safeProgress,
+                      size: 168,
+                      strokeWidth: 11,
+                      centerLabel: '$percentage%',
+                      subtitle: 'Charging',
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   Text(
@@ -255,13 +379,13 @@ class _ChargingProgressScreenState extends State<ChargingProgressScreen> {
             PrimaryGlowButton(
               label: 'Refresh Progress',
               icon: Icons.bolt_rounded,
-              onPressed: _boost,
+              onPressed: _isCompleting ? null : _boost,
             ),
             const SizedBox(height: AppSpacing.md),
             SecondaryGlassButton(
               label: 'Stop Charging',
               icon: Icons.stop_circle_outlined,
-              onPressed: () => context.push('/charging-complete'),
+              onPressed: _isCompleting ? null : _completeCharging,
             ),
           ],
         ),

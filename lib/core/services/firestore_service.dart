@@ -4,8 +4,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
+import '../../core/config/app_config.dart';
+import '../../models/app_notification_model.dart';
 import '../../models/booking_model.dart';
 import '../../models/charging_session_model.dart';
+import '../../models/favorite_station_model.dart';
+import '../../models/payment_method_model.dart';
 import '../../models/station_model.dart';
 import '../../models/trip_plan_model.dart';
 import '../../models/vehicle_model.dart';
@@ -34,6 +38,9 @@ class AppRepository {
   List<ChargingSessionModel> _activity = [];
   List<BookingModel> _bookings = [];
   List<TripPlanModel> _tripPlans = [];
+  List<PaymentMethodModel> _paymentMethods = [];
+  List<AppNotificationModel> _notifications = [];
+  List<FavoriteStationModel> _favorites = [];
 
   bool _isDisposed = false;
   bool get isDisposed => _isDisposed;
@@ -41,11 +48,17 @@ class AppRepository {
   final _profileController = StreamController<Map<String, dynamic>>.broadcast();
   final _vehiclesController = StreamController<List<VehicleModel>>.broadcast();
   final _stationsController = StreamController<List<StationModel>>.broadcast();
+  final _favoriteStationsController =
+      StreamController<List<StationModel>>.broadcast();
   final _activityController =
       StreamController<List<ChargingSessionModel>>.broadcast();
   final _bookingsController = StreamController<List<BookingModel>>.broadcast();
   final _tripPlansController =
       StreamController<List<TripPlanModel>>.broadcast();
+  final _paymentMethodsController =
+      StreamController<List<PaymentMethodModel>>.broadcast();
+  final _notificationsController =
+      StreamController<List<AppNotificationModel>>.broadcast();
 
   void _emit<T>(StreamController<T> controller, T value) {
     if (!_isDisposed && !controller.isClosed) {
@@ -60,12 +73,18 @@ class AppRepository {
     _activity = const <ChargingSessionModel>[];
     _bookings = const <BookingModel>[];
     _tripPlans = const <TripPlanModel>[];
+    _paymentMethods = const <PaymentMethodModel>[];
+    _notifications = const <AppNotificationModel>[];
+    _favorites = const <FavoriteStationModel>[];
 
     _emit(_profileController, _profile);
     _emit(_vehiclesController, _vehicles);
+    _emit(_favoriteStationsController, const <StationModel>[]);
     _emit(_activityController, _activity);
     _emit(_bookingsController, _bookings);
     _emit(_tripPlansController, _tripPlans);
+    _emit(_paymentMethodsController, _paymentMethods);
+    _emit(_notificationsController, _notifications);
   }
 
   /// Releases local broadcast stream controllers when the repository is no longer needed.
@@ -76,9 +95,12 @@ class AppRepository {
       _profileController.close(),
       _vehiclesController.close(),
       _stationsController.close(),
+      _favoriteStationsController.close(),
       _activityController.close(),
       _bookingsController.close(),
       _tripPlansController.close(),
+      _paymentMethodsController.close(),
+      _notificationsController.close(),
     ]);
   }
 
@@ -193,6 +215,42 @@ class AppRepository {
               )
               .toList(growable: false);
         }
+
+        final paymentMethodsSnap =
+            await userRef.collection('paymentMethods').get();
+        if (paymentMethodsSnap.docs.isNotEmpty) {
+          _paymentMethods = paymentMethodsSnap.docs
+              .map((doc) => PaymentMethodModel.fromMap(doc.data(), id: doc.id))
+              .toList(growable: false);
+        }
+
+        final notificationsSnap = await userRef
+            .collection('notifications')
+            .orderBy('createdAt', descending: true)
+            .limit(50)
+            .get();
+        if (notificationsSnap.docs.isNotEmpty) {
+          _notifications = notificationsSnap.docs
+              .map(
+                (doc) => AppNotificationModel.fromMap(doc.data(), id: doc.id),
+              )
+              .toList(growable: false);
+        }
+
+        final favoritesSnap = await userRef
+            .collection('favorites')
+            .orderBy('createdAt', descending: true)
+            .get();
+        if (favoritesSnap.docs.isNotEmpty) {
+          _favorites = favoritesSnap.docs
+              .map(
+                (doc) => FavoriteStationModel.fromMap({
+                  ...doc.data(),
+                  'favoriteId': doc.id,
+                }),
+              )
+              .toList(growable: false);
+        }
       } catch (_) {
         // Fall back to cached/local state on network or permission error.
       }
@@ -200,9 +258,12 @@ class AppRepository {
     _emit(_profileController, _profile);
     _emit(_vehiclesController, _vehicles);
     _emit(_stationsController, _stations);
+    _emit(_favoriteStationsController, _computeFavoriteStations());
     _emit(_activityController, _activity);
     _emit(_bookingsController, _bookings);
     _emit(_tripPlansController, _tripPlans);
+    _emit(_paymentMethodsController, _paymentMethods);
+    _emit(_notificationsController, _notifications);
   }
 
   Stream<Map<String, dynamic>> watchProfile() async* {
@@ -215,9 +276,92 @@ class AppRepository {
     yield* _vehiclesController.stream;
   }
 
+  List<StationModel> _computeFavoriteStations() {
+    if (_favorites.isEmpty) return const <StationModel>[];
+    final stationById = {for (final s in _stations) s.id: s};
+    return _favorites
+        .map(
+          (fav) =>
+              stationById[fav.stationId] ??
+              StationModel(
+                id: fav.stationId,
+                name: fav.stationName,
+                address: 'Saved favorite',
+                distanceKm: 0,
+                latitude: AppConfig.fallbackLatitude,
+                longitude: AppConfig.fallbackLongitude,
+              ),
+        )
+        .toList(growable: false);
+  }
+
   Stream<List<StationModel>> watchFavoriteStations() async* {
-    yield _stations;
-    yield* _stationsController.stream;
+    yield _computeFavoriteStations();
+    yield* _favoriteStationsController.stream;
+  }
+
+  bool isFavoriteStation(String stationId) {
+    return _favorites.any((f) => f.stationId == stationId);
+  }
+
+  Future<void> addFavoriteStation(StationModel station) async {
+    if (_isDisposed) return;
+    final uid = _activeUid;
+    final fav = FavoriteStationModel(
+      favoriteId: station.id,
+      userId: uid ?? '',
+      stationId: station.id,
+      stationName: station.name,
+      createdAt: DateTime.now(),
+    );
+
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('favorites')
+            .doc(station.id)
+            .set(fav.toMap(), SetOptions(merge: true));
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
+
+    _favorites = [
+      fav,
+      ..._favorites.where((f) => f.stationId != station.id),
+    ];
+    _emit(_favoriteStationsController, _computeFavoriteStations());
+  }
+
+  Future<void> removeFavoriteStation(String stationId) async {
+    if (_isDisposed) return;
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('favorites')
+            .doc(stationId)
+            .delete();
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
+
+    _favorites = _favorites
+        .where((f) => f.stationId != stationId)
+        .toList(growable: false);
+    _emit(_favoriteStationsController, _computeFavoriteStations());
+  }
+
+  Future<void> toggleFavoriteStation(StationModel station) {
+    if (isFavoriteStation(station.id)) {
+      return removeFavoriteStation(station.id);
+    }
+    return addFavoriteStation(station);
   }
 
   Stream<List<StationModel>> watchStations() async* {
@@ -650,5 +794,120 @@ class AppRepository {
     }
     _tripPlans = [trip, ..._tripPlans.where((t) => t.tripId != trip.tripId)];
     _emit(_tripPlansController, _tripPlans);
+  }
+
+  Stream<List<PaymentMethodModel>> watchPaymentMethods() async* {
+    yield _paymentMethods;
+    yield* _paymentMethodsController.stream;
+  }
+
+  Future<void> addPaymentMethod(PaymentMethodModel method) async {
+    if (_isDisposed) return;
+    PaymentMethodModel.validateSafe(method);
+
+    final id = method.id.isNotEmpty
+        ? method.id
+        : 'pm-${DateTime.now().microsecondsSinceEpoch}';
+    final safeMethod = method.copyWith(
+      id: id,
+      createdAt: method.createdAt ?? DateTime.now(),
+    );
+
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('paymentMethods')
+            .doc(id)
+            .set(safeMethod.toMap(), SetOptions(merge: true));
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
+
+    final existing = safeMethod.isDefault
+        ? _paymentMethods
+            .where((m) => m.id != id)
+            .map((m) => m.copyWith(isDefault: false))
+        : _paymentMethods.where((m) => m.id != id);
+    _paymentMethods = [safeMethod, ...existing];
+    _emit(_paymentMethodsController, _paymentMethods);
+  }
+
+  Future<void> removePaymentMethod(String id) async {
+    if (_isDisposed) return;
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('paymentMethods')
+            .doc(id)
+            .delete();
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
+
+    _paymentMethods = _paymentMethods
+        .where((m) => m.id != id)
+        .toList(growable: false);
+    _emit(_paymentMethodsController, _paymentMethods);
+  }
+
+  Stream<List<AppNotificationModel>> watchNotifications() async* {
+    yield _notifications;
+    yield* _notificationsController.stream;
+  }
+
+  Future<void> addNotification(AppNotificationModel notification) async {
+    if (_isDisposed) return;
+    final id = notification.notificationId.isNotEmpty
+        ? notification.notificationId
+        : 'notif-${DateTime.now().microsecondsSinceEpoch}';
+    final entry = notification.copyWith(notificationId: id);
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('notifications')
+            .doc(id)
+            .set(entry.toMap(), SetOptions(merge: true));
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
+    _notifications = [
+      entry,
+      ..._notifications.where((n) => n.notificationId != id),
+    ];
+    _emit(_notificationsController, _notifications);
+  }
+
+  Future<void> markNotificationRead(String id) async {
+    if (_isDisposed) return;
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('notifications')
+            .doc(id)
+            .set({'isRead': true}, SetOptions(merge: true));
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
+
+    _notifications = _notifications
+        .map((n) => n.notificationId == id ? n.copyWith(isRead: true) : n)
+        .toList(growable: false);
+    _emit(_notificationsController, _notifications);
   }
 }

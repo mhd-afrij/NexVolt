@@ -168,8 +168,12 @@ class _StationListScreenState extends State<StationListScreen> {
                   final station = stations[index];
                   return AppCard(
                     onTap: () => context.push(
-                      '/stations/${station.id}',
-                      extra: {'mainTabIndex': widget.mainTabIndex},
+                      '/stations/${station.id}?tab=${widget.mainTabIndex}',
+                      extra: {
+                        'station': station,
+                        'stationId': station.id,
+                        'mainTabIndex': widget.mainTabIndex,
+                      },
                     ),
                     child: Row(
                       children: [
@@ -208,9 +212,7 @@ class _StationListScreenState extends State<StationListScreen> {
                                 children: [
                                   StatusBadge(
                                     label: station.availabilityLabel,
-                                    color: station.isAvailable
-                                        ? NexvoltColors.success
-                                        : NexvoltColors.warning,
+                                    color: station.availabilityStatus.color,
                                   ),
                                   if (station.distanceKm > 0)
                                     StatusBadge(

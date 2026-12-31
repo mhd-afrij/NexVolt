@@ -40,15 +40,31 @@ class AppNotificationModel {
     );
   }
 
-  factory AppNotificationModel.fromMap(Map<String, dynamic> map) {
+  factory AppNotificationModel.fromMap(
+    Map<String, dynamic> map, {
+    String? id,
+  }) {
+    final createdAtRaw = map['createdAt'];
+    DateTime parsedCreatedAt = DateTime.now();
+    if (createdAtRaw is Timestamp) {
+      parsedCreatedAt = createdAtRaw.toDate();
+    } else if (createdAtRaw is DateTime) {
+      parsedCreatedAt = createdAtRaw;
+    } else if (createdAtRaw is String) {
+      parsedCreatedAt = DateTime.tryParse(createdAtRaw) ?? DateTime.now();
+    }
+
     return AppNotificationModel(
-      notificationId: map['notificationId'] as String? ?? '',
+      notificationId:
+          (id != null && id.isNotEmpty)
+              ? id
+              : (map['notificationId'] as String? ?? ''),
       userId: map['userId'] as String? ?? '',
       title: map['title'] as String? ?? '',
       message: map['message'] as String? ?? '',
       type: map['type'] as String? ?? 'system',
       isRead: map['isRead'] as bool? ?? false,
-      createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      createdAt: parsedCreatedAt,
     );
   }
 

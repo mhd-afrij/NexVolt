@@ -6,9 +6,11 @@ import '../../core/constants/data_availability.dart';
 import '../../core/services/firestore_service.dart';
 import '../../core/services/location_service.dart';
 import '../../core/services/weather_service.dart';
+import '../../core/theme/app_tokens.dart';
 import '../../models/weather_snapshot.dart';
 import '../../widgets/data_availability_badge.dart';
 import '../../widgets/shad_feedback.dart';
+import 'widgets/interactive_cockpit_card.dart';
 
 class WeatherScreen extends StatefulWidget {
   const WeatherScreen({
@@ -27,15 +29,19 @@ class WeatherScreen extends StatefulWidget {
 }
 
 class _WeatherScreenState extends State<WeatherScreen> {
-  IconData getWeatherIcon(String summary) {
+  IconData _getWeatherIcon(String summary) {
     final s = summary.toLowerCase();
-    if (s.contains('cloud')) return Icons.cloud;
-    if (s.contains('rain')) return Icons.umbrella;
-    if (s.contains('clear')) return Icons.wb_sunny;
+    if (s.contains('cloud')) return Icons.cloud_outlined;
+    if (s.contains('rain') || s.contains('drizzle')) {
+      return Icons.water_drop_outlined;
+    }
+    if (s.contains('clear') || s.contains('sun')) return Icons.wb_sunny_outlined;
     if (s.contains('snow')) return Icons.ac_unit;
-    if (s.contains('thunder')) return Icons.flash_on;
+    if (s.contains('thunder') || s.contains('storm')) {
+      return Icons.thunderstorm_outlined;
+    }
     if (s.contains('fog')) return Icons.blur_on;
-    return Icons.wb_cloudy;
+    return Icons.wb_cloudy_outlined;
   }
 
   late final TextEditingController _latController;
@@ -43,6 +49,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
   late final TextEditingController _addressController;
   WeatherSnapshot? _weather;
   String _label = 'Current location';
+  String? _errorMessage;
   Timer? _timer;
   bool _loading = true;
 
@@ -73,42 +80,104 @@ class _WeatherScreenState extends State<WeatherScreen> {
   }
 
   Future<void> _useCurrentLocation() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _errorMessage = null;
+    });
+
     final location = await LocationService.getCurrentLocation();
-    if (location == null) return;
+    if (location == null) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      ShadToast.show(
+        context,
+        title: 'Unable to access current location. Check GPS permissions.',
+        variant: ShadVariant.warning,
+      );
+      return;
+    }
 
     _latController.text = location.latitude.toStringAsFixed(4);
     _lonController.text = location.longitude.toStringAsFixed(4);
-    await _refreshWeather();
+    await _refreshWeather(forceRefresh: true);
   }
 
-  Future<void> _refreshWeather() async {
-    final latitude = double.tryParse(_latController.text);
-    final longitude = double.tryParse(_lonController.text);
-    if (latitude == null || longitude == null) return;
+  Future<void> _refreshWeather({bool forceRefresh = false}) async {
+    final latitude = double.tryParse(_latController.text.trim());
+    final longitude = double.tryParse(_lonController.text.trim());
+    if (latitude == null ||
+        longitude == null ||
+        latitude < -90 ||
+        latitude > 90 ||
+        longitude < -180 ||
+        longitude > 180) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _errorMessage = 'Enter valid latitude (-90 to 90) and longitude (-180 to 180).';
+      });
+      ShadToast.show(
+        context,
+        title: _errorMessage!,
+        variant: ShadVariant.warning,
+      );
+      return;
+    }
 
-    setState(() => _loading = true);
-
-    final weather = await _fetchWeather(latitude, longitude);
-    final label = await LocationService.readableName(latitude, longitude);
-    await widget.repository.updateHomeLocation(
-      city: label,
-      latitude: latitude,
-      longitude: longitude,
-    );
-
-    if (!mounted) return;
     setState(() {
-      _weather = weather;
-      _label = label;
-      _loading = false;
+      _loading = true;
+      _errorMessage = null;
     });
+
+    try {
+      final weather = await WeatherService.fetchWeather(
+        latitude: latitude,
+        longitude: longitude,
+        forceRefresh: forceRefresh,
+      );
+      final label = await LocationService.readableName(latitude, longitude);
+      await widget.repository.updateHomeLocation(
+        city: label,
+        latitude: latitude,
+        longitude: longitude,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _weather = weather;
+        _label = label;
+        _loading = false;
+        _errorMessage = weather == null
+            ? 'Could not load weather forecast. Check your connection and retry.'
+            : null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _weather = null;
+        _loading = false;
+        _errorMessage = 'Could not load weather forecast. Please try again.';
+      });
+    }
   }
 
   Future<void> _searchAddress() async {
+    if (_loading) return;
     final query = _addressController.text.trim();
-    if (query.isEmpty) return;
+    if (query.isEmpty) {
+      ShadToast.show(
+        context,
+        title: 'Enter an address or city to search.',
+        variant: ShadVariant.warning,
+      );
+      return;
+    }
 
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _errorMessage = null;
+    });
     final result = await LocationService.geocodeAddress(query);
     if (result == null) {
       if (!mounted) return;
@@ -124,123 +193,197 @@ class _WeatherScreenState extends State<WeatherScreen> {
     _latController.text = result.latitude.toStringAsFixed(6);
     _lonController.text = result.longitude.toStringAsFixed(6);
     _label = result.formattedAddress;
-    await _refreshWeather();
+    await _refreshWeather(forceRefresh: true);
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Weather & Location')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(_label, style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _addressController,
-                    decoration: const InputDecoration(labelText: 'Address'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _latController,
-                    decoration: const InputDecoration(labelText: 'Latitude'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _lonController,
-                    decoration: const InputDecoration(labelText: 'Longitude'),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: _refreshWeather,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Update Weather'),
-                      ),
-                      FilledButton.icon(
-                        onPressed: _searchAddress,
-                        icon: const Icon(Icons.search),
-                        label: const Text('Search Address'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: _useCurrentLocation,
-                        icon: const Icon(Icons.my_location),
-                        label: const Text('Use My Location'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: isDark
+              ? const RadialGradient(
+                  center: Alignment(0.85, -0.75),
+                  radius: 1.25,
+                  colors: [
+                    Color(0xFF0E2419),
+                    NexvoltColors.darkBackground,
+                  ],
+                )
+              : const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFFE1F2E9),
+                    Color(0xFFEAF1EE),
+                    Color(0xFFDCE9E3),
+                  ],
+                ),
+        ),
+        child: RefreshIndicator(
+          onRefresh: () => _refreshWeather(forceRefresh: true),
+          child: ListView(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            children: [
+              InteractiveCockpitCard(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_label, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      controller: _addressController,
+                      decoration: const InputDecoration(labelText: 'Address'),
+                      onSubmitted: (_) => _searchAddress(),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Row(
                       children: [
-                        if (_weather != null)
-                          Icon(
-                            getWeatherIcon(_weather!.summary),
-                            color: Colors.greenAccent,
-                            size: 36,
+                        Expanded(
+                          child: TextField(
+                            controller: _latController,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                              signed: true,
+                            ),
+                            decoration: const InputDecoration(
+                              labelText: 'Latitude',
+                            ),
                           ),
-                        const SizedBox(width: 10),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            DataAvailabilityBadge(
-                              state: _weather == null
-                                  ? DataAvailabilityState.unavailable
-                                  : DataAvailabilityState.live,
-                              detail: _weather == null
-                                  ? 'Weather feed unavailable'
-                                  : 'Live weather from OpenWeather / Open-Meteo',
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: TextField(
+                            controller: _lonController,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                              signed: true,
                             ),
-                            const SizedBox(height: 6),
-                            // Show only the city name (first part before comma)
-                            Text(
-                              _label.split(',').first.trim(),
-                              style: Theme.of(context).textTheme.titleMedium,
+                            decoration: const InputDecoration(
+                              labelText: 'Longitude',
                             ),
-                            Text(
-                              _weather == null
-                                  ? 'Unavailable'
-                                  : '${((_weather!.temperature - 32) * 5 / 9).toStringAsFixed(1)} °C',
-                              style: Theme.of(context).textTheme.headlineSmall
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                            Text(
-                              _weather?.summary ?? 'No weather data available',
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Last update: ${_weather?.fetchedAt.toLocal().toString().substring(0, 19) ?? '-'}',
-                            ),
-                          ],
+                          ),
                         ),
                       ],
                     ),
-            ),
+                    const SizedBox(height: AppSpacing.md),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: _loading
+                              ? null
+                              : () => _refreshWeather(forceRefresh: true),
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Update Weather'),
+                        ),
+                        FilledButton.icon(
+                          onPressed: _loading ? null : _searchAddress,
+                          icon: const Icon(Icons.search),
+                          label: const Text('Search Address'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _loading ? null : _useCurrentLocation,
+                          icon: const Icon(Icons.my_location),
+                          label: const Text('Use My Location'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              InteractiveCockpitCard(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: _loading
+                    ? const Padding(
+                        padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    : _weather == null
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const DataAvailabilityBadge(
+                                state: DataAvailabilityState.unavailable,
+                                detail: 'Weather feed unavailable',
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Text(
+                                _errorMessage ??
+                                    'Weather data is currently unavailable.',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              FilledButton.icon(
+                                onPressed: () =>
+                                    _refreshWeather(forceRefresh: true),
+                                icon: const Icon(Icons.refresh_rounded),
+                                label: const Text('Retry'),
+                              ),
+                            ],
+                          )
+                        : Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Icon(
+                                _getWeatherIcon(_weather!.summary),
+                                color: scheme.primary,
+                                size: 36,
+                              ),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const DataAvailabilityBadge(
+                                      state: DataAvailabilityState.live,
+                                      detail:
+                                          'Live weather from OpenWeather / Open-Meteo',
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      _label.split(',').first.trim(),
+                                      style: theme.textTheme.titleMedium,
+                                    ),
+                                    Text(
+                                      '${_weather!.temperature.toStringAsFixed(1)} °C',
+                                      style: theme.textTheme.headlineSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: scheme.primary,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                    ),
+                                    Text(_weather!.summary),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'Last update: ${_weather!.fetchedAt.toLocal().toString().substring(0, 19)}',
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
-  }
-
-  static Future<WeatherSnapshot?> _fetchWeather(double lat, double lon) async {
-    return WeatherService.fetchWeather(latitude: lat, longitude: lon);
   }
 }

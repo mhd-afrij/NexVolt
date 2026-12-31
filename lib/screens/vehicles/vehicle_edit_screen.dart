@@ -5,7 +5,7 @@ import '../../core/constants/vehicle_catalog.dart';
 import '../../core/services/firestore_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../models/vehicle_model.dart';
-import '../../widgets/glass_components.dart';
+import '../../widgets/nexvolt_ui.dart';
 import '../../widgets/shad_feedback.dart';
 
 /// Edits an existing vehicle's model, plate, battery and connector details.
@@ -31,6 +31,7 @@ class _VehicleEditScreenState extends State<VehicleEditScreen> {
   String? _model;
   String? _connector;
   bool _initialised = false;
+  bool _saving = false;
 
   @override
   void dispose() {
@@ -52,6 +53,8 @@ class _VehicleEditScreenState extends State<VehicleEditScreen> {
   }
 
   Future<void> _save(VehicleModel current) async {
+    if (_saving) return;
+
     final battery = int.tryParse(_batteryController.text.trim());
     if (battery == null || battery < 0 || battery > 100) {
       ShadToast.show(
@@ -62,26 +65,40 @@ class _VehicleEditScreenState extends State<VehicleEditScreen> {
       return;
     }
 
-    final plate = _plateController.text.trim();
-    await widget.repository.updateVehicle(
-      vehicleId: current.id,
-      model: _model ?? current.model,
-      plate: plate.isEmpty ? '-' : plate,
-      batteryPercent: battery,
-      batteryVoltage: _voltageController.text.trim(),
-      connectorType: _connector ?? '',
-    );
+    setState(() => _saving = true);
+    try {
+      final plate = _plateController.text.trim();
+      await widget.repository.updateVehicle(
+        vehicleId: current.id,
+        model: _model ?? current.model,
+        plate: plate.isEmpty ? '-' : plate,
+        batteryPercent: battery,
+        batteryVoltage: _voltageController.text.trim(),
+        connectorType: _connector ?? '',
+      );
 
-    if (!mounted) return;
-    ShadToast.show(
-      context,
-      title: 'Vehicle updated',
-      variant: ShadVariant.success,
-    );
-    if (context.canPop()) {
-      context.pop();
-    } else {
-      context.go('/garage');
+      if (!mounted) return;
+      ShadToast.show(
+        context,
+        title: 'Vehicle updated',
+        variant: ShadVariant.success,
+      );
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/garage');
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ShadToast.show(
+        context,
+        title: 'Failed to update vehicle',
+        variant: ShadVariant.destructive,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
     }
   }
 
@@ -92,6 +109,18 @@ class _VehicleEditScreenState extends State<VehicleEditScreen> {
       body: StreamBuilder<List<VehicleModel>>(
         stream: widget.repository.watchVehicles(),
         builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: EmptyStateView(
+                icon: Icons.error_outline_rounded,
+                title: 'Unable to load vehicle',
+                subtitle: 'Check your connection and try again.',
+                actionLabel: 'Back to Garage',
+                onAction: () => context.go('/garage'),
+              ),
+            );
+          }
+
           final vehicles = snapshot.data ?? const <VehicleModel>[];
           final index = vehicles.indexWhere((v) => v.id == widget.vehicleId);
 
@@ -100,7 +129,15 @@ class _VehicleEditScreenState extends State<VehicleEditScreen> {
                 !snapshot.hasData) {
               return const Center(child: CircularProgressIndicator());
             }
-            return const Center(child: Text('Vehicle not found'));
+            return Center(
+              child: EmptyStateView(
+                icon: Icons.electric_car_outlined,
+                title: 'Vehicle not found',
+                subtitle: 'It may have been deleted.',
+                actionLabel: 'Back to Garage',
+                onAction: () => context.go('/garage'),
+              ),
+            );
           }
 
           final vehicle = vehicles[index];
@@ -160,8 +197,8 @@ class _VehicleEditScreenState extends State<VehicleEditScreen> {
               ),
               const SizedBox(height: AppSpacing.xl),
               PrimaryGlowButton(
-                label: 'Save changes',
-                onPressed: () => _save(vehicle),
+                label: _saving ? 'Saving...' : 'Save changes',
+                onPressed: _saving ? null : () => _save(vehicle),
               ),
             ],
           );

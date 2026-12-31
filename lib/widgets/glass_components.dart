@@ -20,6 +20,7 @@ class GlassCard extends StatelessWidget {
     this.backgroundColor,
     this.enableBlur = false,
     this.glow = false,
+    this.semanticLabel,
   });
 
   final Widget child;
@@ -30,6 +31,7 @@ class GlassCard extends StatelessWidget {
   final Color? backgroundColor;
   final bool enableBlur;
   final bool glow;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -59,7 +61,7 @@ class GlassCard extends StatelessWidget {
             ? AppShadows.emeraldGlow
             : (isDark ? null : AppShadows.cardLight),
       ),
-      child: child,
+      child: Material(type: MaterialType.transparency, child: child),
     );
 
     if (enableBlur) {
@@ -74,13 +76,19 @@ class GlassCard extends StatelessWidget {
 
     if (onTap == null) return content;
 
-    return Material(
+    final tappable = Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(borderRadius),
         child: content,
       ),
+    );
+    if (semanticLabel == null || semanticLabel!.isEmpty) return tappable;
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: tappable,
     );
   }
 }
@@ -105,9 +113,8 @@ class GlassButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final fg = isDark
-        ? AppColors.white
-        : Theme.of(context).colorScheme.onSurface;
+    final scheme = Theme.of(context).colorScheme;
+    final fg = isDark ? AppColors.white : scheme.onSurface;
     return SizedBox(
       height: height,
       child: OutlinedButton(
@@ -125,12 +132,12 @@ class GlassButton extends StatelessWidget {
           ),
         ),
         child: isLoading
-            ? const SizedBox(
+            ? SizedBox(
                 width: 20,
                 height: 20,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: AppColors.primary,
+                  color: scheme.primary,
                 ),
               )
             : Row(
@@ -138,7 +145,7 @@ class GlassButton extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, size: 18, color: AppColors.primary),
+                    Icon(icon, size: 18, color: scheme.primary),
                     const SizedBox(width: AppSpacing.sm),
                   ],
                   Text(
@@ -173,7 +180,16 @@ class PrimaryGlowButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = Theme.of(context).colorScheme;
     final disabled = onPressed == null || isLoading;
+    final disabledBg = isDark
+        ? AppColors.elevated
+        : NexvoltColors.lightSurfaceMuted;
+    final disabledFg = isDark
+        ? AppColors.mutedText
+        : NexvoltColors.lightMutedText;
+    final fg = disabled ? disabledFg : scheme.onPrimary;
     return Container(
       width: fullWidth ? double.infinity : null,
       height: height,
@@ -183,7 +199,7 @@ class PrimaryGlowButton extends StatelessWidget {
             ? null
             : [
                 BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.24),
+                  color: scheme.primary.withValues(alpha: 0.24),
                   blurRadius: 18,
                   offset: const Offset(0, 6),
                 ),
@@ -192,20 +208,21 @@ class PrimaryGlowButton extends StatelessWidget {
       child: FilledButton(
         onPressed: disabled ? null : onPressed,
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          disabledBackgroundColor: AppColors.elevated,
-          foregroundColor: AppColors.background,
+          backgroundColor: scheme.primary,
+          disabledBackgroundColor: disabledBg,
+          foregroundColor: scheme.onPrimary,
+          disabledForegroundColor: disabledFg,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.md),
           ),
         ),
         child: isLoading
-            ? const SizedBox(
+            ? SizedBox(
                 width: 20,
                 height: 20,
                 child: CircularProgressIndicator(
                   strokeWidth: 2.2,
-                  color: AppColors.background,
+                  color: scheme.onPrimary,
                 ),
               )
             : Row(
@@ -213,12 +230,12 @@ class PrimaryGlowButton extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, size: 18, color: AppColors.background),
+                    Icon(icon, size: 18, color: fg),
                     const SizedBox(width: AppSpacing.sm),
                   ],
                   Text(
                     label,
-                    style: AppTextStyles.button(color: AppColors.background),
+                    style: AppTextStyles.button(color: fg),
                   ),
                 ],
               ),
@@ -253,7 +270,9 @@ class SecondaryGlassButton extends StatelessWidget {
       child: OutlinedButton(
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
-          backgroundColor: isDark ? AppColors.elevated : null,
+          backgroundColor: isDark
+              ? AppColors.elevated
+              : NexvoltColors.lightSurface,
           foregroundColor: isDark
               ? AppColors.white
               : Theme.of(context).colorScheme.onSurface,
@@ -360,45 +379,57 @@ class GlowIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Tooltip(
-      message: tooltip ?? '',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onPressed,
-          customBorder: const CircleBorder(),
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: active
-                  ? AppColors.primary.withValues(alpha: 0.14)
-                  : (isDark
-                        ? AppColors.surface.withValues(alpha: 0.9)
-                        : Theme.of(context).cardColor),
-              border: Border.all(
+    final scheme = Theme.of(context).colorScheme;
+    final hitSize = math.max(size, 48.0);
+    Widget button = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onPressed,
+        customBorder: const CircleBorder(),
+        child: SizedBox(
+          width: hitSize,
+          height: hitSize,
+          child: Center(
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
                 color: active
-                    ? AppColors.primary.withValues(alpha: 0.6)
+                    ? scheme.primary.withValues(alpha: 0.14)
                     : (isDark
-                          ? AppColors.border
-                          : Theme.of(context).dividerColor),
+                          ? AppColors.surface.withValues(alpha: 0.9)
+                          : Theme.of(context).cardColor),
+                border: Border.all(
+                  color: active
+                      ? scheme.primary.withValues(alpha: 0.6)
+                      : (isDark
+                            ? AppColors.border
+                            : Theme.of(context).dividerColor),
+                ),
+                boxShadow: active ? AppShadows.emeraldGlow : null,
               ),
-              boxShadow: active ? AppShadows.emeraldGlow : null,
-            ),
-            child: Icon(
-              icon,
-              size: size * 0.48,
-              color: active
-                  ? AppColors.primary
-                  : (isDark
-                        ? AppColors.white
-                        : Theme.of(context).colorScheme.onSurface),
+              child: Icon(
+                icon,
+                size: size * 0.48,
+                color: active
+                    ? scheme.primary
+                    : (isDark ? AppColors.white : scheme.onSurface),
+              ),
             ),
           ),
         ),
       ),
     );
+
+    if (tooltip != null && tooltip!.isNotEmpty) {
+      button = Semantics(
+        button: true,
+        label: tooltip,
+        child: Tooltip(message: tooltip!, child: button),
+      );
+    }
+    return button;
   }
 }
 
@@ -421,35 +452,45 @@ class ChargingProgressRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final clamped = progress.clamp(0.0, 1.0);
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(
-        painter: _ChargingRingPainter(
-          progress: clamped,
-          strokeWidth: strokeWidth,
-        ),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                centerLabel,
-                style: AppTextStyles.display(
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-              if (subtitle != null) ...[
-                const SizedBox(height: 4),
+    final semanticLabel = subtitle != null && subtitle!.isNotEmpty
+        ? '$centerLabel, $subtitle'
+        : centerLabel;
+    return Semantics(
+      label: semanticLabel,
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(
+          painter: _ChargingRingPainter(
+            progress: clamped,
+            strokeWidth: strokeWidth,
+            trackColor: isDark
+                ? AppColors.elevated
+                : NexvoltColors.lightSurfaceMuted,
+          ),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 Text(
-                  subtitle!,
-                  style: AppTextStyles.caption(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  centerLabel,
+                  style: AppTextStyles.display(
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle!,
+                    style: AppTextStyles.caption(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -461,10 +502,12 @@ class _ChargingRingPainter extends CustomPainter {
   const _ChargingRingPainter({
     required this.progress,
     required this.strokeWidth,
+    required this.trackColor,
   });
 
   final double progress;
   final double strokeWidth;
+  final Color trackColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -473,7 +516,7 @@ class _ChargingRingPainter extends CustomPainter {
     final rect = Rect.fromCircle(center: center, radius: radius);
 
     final trackPaint = Paint()
-      ..color = AppColors.elevated
+      ..color = trackColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth;
     canvas.drawCircle(center, radius, trackPaint);
@@ -515,7 +558,8 @@ class _ChargingRingPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _ChargingRingPainter oldDelegate) {
     return oldDelegate.progress != progress ||
-        oldDelegate.strokeWidth != strokeWidth;
+        oldDelegate.strokeWidth != strokeWidth ||
+        oldDelegate.trackColor != trackColor;
   }
 }
 
@@ -540,6 +584,9 @@ class BatteryIndicator extends StatelessWidget {
         : clamped <= 45
         ? AppColors.warning
         : scheme.primary;
+    final labelColor = (!isDark && clamped <= 45 && clamped > 20)
+        ? NexvoltColors.lightText
+        : color;
 
     return Row(
       children: [
@@ -561,7 +608,7 @@ class BatteryIndicator extends StatelessWidget {
           Text(
             '$clamped%',
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: color,
+              color: labelColor,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -584,8 +631,12 @@ class StationAvailabilityBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final scheme = Theme.of(context).colorScheme;
     final color = available ? scheme.primary : AppColors.warning;
+    final textColor = (!isDark && !available)
+        ? NexvoltColors.lightText
+        : color;
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.sm + 2,
@@ -608,7 +659,7 @@ class StationAvailabilityBadge extends StatelessWidget {
           Text(
             label,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: color,
+              color: textColor,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -642,15 +693,15 @@ class StationCard extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.12),
+              color: theme.colorScheme.primary.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(
-                color: AppColors.primary.withValues(alpha: 0.3),
+                color: theme.colorScheme.primary.withValues(alpha: 0.3),
               ),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.ev_station_rounded,
-              color: AppColors.primary,
+              color: theme.colorScheme.primary,
             ),
           ),
           const SizedBox(width: AppSpacing.md),
@@ -855,13 +906,13 @@ class EmptyState extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(AppSpacing.lg),
               decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.12),
+                color: theme.colorScheme.primary.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.25),
+                  color: theme.colorScheme.primary.withValues(alpha: 0.25),
                 ),
               ),
-              child: Icon(icon, size: 30, color: AppColors.primary),
+              child: Icon(icon, size: 30, color: theme.colorScheme.primary),
             ),
             const SizedBox(height: AppSpacing.lg),
             Text(
@@ -902,7 +953,7 @@ class LoadingState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const CircularProgressIndicator(color: AppColors.primary),
+          CircularProgressIndicator(color: Theme.of(context).colorScheme.primary),
           const SizedBox(height: AppSpacing.md),
           Text(message, style: Theme.of(context).textTheme.bodySmall),
         ],

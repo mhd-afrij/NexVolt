@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/services/local_auth_service.dart';
 import '../../core/services/firestore_service.dart';
+import '../../core/services/local_auth_service.dart';
 import '../../core/theme/app_settings_controller.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../widgets/nexvolt_ui.dart';
 import '../../widgets/shad_feedback.dart';
-import 'favorites_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.repository});
@@ -34,19 +33,63 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _saveProfile() async {
+    if (_saving) return;
+
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final homeCity = _homeCityController.text.trim();
+
+    if (name.isEmpty) {
+      ShadToast.show(
+        context,
+        title: 'Please enter your name',
+        variant: ShadVariant.warning,
+      );
+      return;
+    }
+
+    if (email.isNotEmpty && (!email.contains('@') || !email.contains('.'))) {
+      ShadToast.show(
+        context,
+        title: 'Please enter a valid email address',
+        variant: ShadVariant.warning,
+      );
+      return;
+    }
+
     setState(() => _saving = true);
-    await widget.repository.updateProfile(
-      name: _nameController.text.trim(),
-      email: _emailController.text.trim(),
-      homeCity: _homeCityController.text.trim(),
-    );
-    if (!mounted) return;
-    setState(() => _saving = false);
-    ShadToast.show(
-      context,
-      title: 'Profile updated',
-      variant: ShadVariant.success,
-    );
+    try {
+      await widget.repository.updateProfile(
+        name: name,
+        email: email,
+        homeCity: homeCity,
+      );
+      if (!mounted) return;
+      ShadToast.show(
+        context,
+        title: 'Profile updated',
+        variant: ShadVariant.success,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ShadToast.show(
+        context,
+        title: 'Failed to update profile',
+        variant: ShadVariant.destructive,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
+    }
+  }
+
+  Future<void> _signOut(BuildContext context) async {
+    await LocalAuthService.signOut();
+    widget.repository.clearUserCache();
+    if (context.mounted) {
+      context.go('/login');
+    }
   }
 
   @override
@@ -95,17 +138,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const SizedBox(height: AppSpacing.md),
                   TextField(
                     controller: _nameController,
+                    textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(labelText: 'Name'),
                   ),
                   const SizedBox(height: AppSpacing.sm + 2),
                   TextField(
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(labelText: 'Email'),
                   ),
                   const SizedBox(height: AppSpacing.sm + 2),
                   TextField(
                     controller: _homeCityController,
+                    textInputAction: TextInputAction.done,
                     decoration: const InputDecoration(labelText: 'Home City'),
                   ),
                   const SizedBox(height: AppSpacing.lg),
@@ -190,49 +236,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     style: theme.textTheme.titleMedium,
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  Wrap(
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.sm,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => FavoritesScreen(
-                                repository: widget.repository,
-                              ),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.favorite_outline_rounded),
-                        label: const Text('Favorites & Activity'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () => context.push('/booking-history'),
-                        icon: const Icon(Icons.receipt_long_outlined),
-                        label: const Text('Booking History'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () => context.push('/charging'),
-                        icon: const Icon(Icons.bolt_rounded),
-                        label: const Text('Charging Overview'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          await LocalAuthService.signOut();
-                          widget.repository.clearUserCache();
-                          if (context.mounted) {
-                            context.go('/login');
-                          }
-                        },
-                        icon: const Icon(Icons.logout_rounded),
-                        label: Text(
-                          LocalAuthService.isSignedIn
-                              ? 'Sign Out'
-                              : 'Sign In',
-                        ),
-                      ),
-                    ],
+                  _ProfileMenuTile(
+                    icon: Icons.favorite_outline_rounded,
+                    label: 'Favorites & Activity',
+                    onTap: () => context.push('/favorites'),
+                  ),
+                  _ProfileMenuTile(
+                    icon: Icons.notifications_none_rounded,
+                    label: 'Notifications',
+                    onTap: () => context.push('/notifications'),
+                  ),
+                  _ProfileMenuTile(
+                    icon: Icons.receipt_long_outlined,
+                    label: 'Booking History',
+                    onTap: () => context.push('/booking-history'),
+                  ),
+                  _ProfileMenuTile(
+                    icon: Icons.bolt_rounded,
+                    label: 'Charging Overview',
+                    onTap: () => context.push('/charging'),
+                  ),
+                  const Divider(height: AppSpacing.lg),
+                  _ProfileMenuTile(
+                    icon: Icons.logout_rounded,
+                    label: LocalAuthService.isSignedIn ? 'Sign Out' : 'Sign In',
+                    isDestructive: LocalAuthService.isSignedIn,
+                    onTap: () => _signOut(context),
                   ),
                 ],
               ),
@@ -240,6 +269,42 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ],
         );
       },
+    );
+  }
+}
+
+class _ProfileMenuTile extends StatelessWidget {
+  const _ProfileMenuTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.isDestructive = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool isDestructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = isDestructive
+        ? NexvoltColors.error
+        : theme.colorScheme.onSurface;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      minVerticalPadding: 12,
+      leading: Icon(icon, color: color),
+      title: Text(
+        label,
+        style: theme.textTheme.bodyLarge?.copyWith(color: color),
+      ),
+      trailing: Icon(
+        Icons.chevron_right_rounded,
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+      onTap: onTap,
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
@@ -30,10 +31,14 @@ class _RegisterPageState extends State<RegisterPage> {
   final TextEditingController passwordController = TextEditingController();
   final TextEditingController confirmPassController = TextEditingController();
 
+  static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
   bool _isLoading = false;
   bool _isGoogleLoading = false;
   bool _obscurePass = true;
   bool _obscureConfirm = true;
+
+  bool get _isBusy => _isLoading || _isGoogleLoading;
 
   @override
   void dispose() {
@@ -46,6 +51,7 @@ class _RegisterPageState extends State<RegisterPage> {
   }
 
   Future<void> _handleRegister() async {
+    if (_isBusy) return;
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
@@ -81,9 +87,12 @@ class _RegisterPageState extends State<RegisterPage> {
       context.go('/auth-check');
     } catch (e) {
       if (!mounted) return;
-      final message = e is FirebaseAuthException
-          ? _registerErrorMessage(e)
-          : 'Registration failed. Try again.';
+      String message = 'Registration failed. Try again.';
+      if (e is FirebaseAuthException) {
+        message = _registerErrorMessage(e);
+      } else if (e is PlatformException && e.message?.trim().isNotEmpty == true) {
+        message = e.message!.trim();
+      }
       ShadToast.show(
         context,
         title: message,
@@ -119,6 +128,7 @@ class _RegisterPageState extends State<RegisterPage> {
   }
 
   Future<void> _handleGoogleSignIn() async {
+    if (_isBusy) return;
     setState(() => _isGoogleLoading = true);
     try {
       await LocalAuthService.signInWithGoogle();
@@ -218,10 +228,11 @@ class _RegisterPageState extends State<RegisterPage> {
                             prefixIcon: Icons.email_outlined,
                             keyboardType: TextInputType.emailAddress,
                             validator: (v) {
-                              if (v == null || v.trim().isEmpty) {
+                              final trimmed = v?.trim() ?? '';
+                              if (trimmed.isEmpty) {
                                 return 'Please enter your email';
                               }
-                              if (!v.contains('@') || !v.contains('.')) {
+                              if (!_emailRegex.hasMatch(trimmed)) {
                                 return 'Enter a valid email address';
                               }
                               return null;
@@ -281,7 +292,7 @@ class _RegisterPageState extends State<RegisterPage> {
                           PrimaryGlowButton(
                             label: 'Create Account',
                             isLoading: _isLoading,
-                            onPressed: _handleRegister,
+                            onPressed: _isBusy ? null : _handleRegister,
                           ),
                           const SizedBox(height: AppSpacing.md),
                           Row(
@@ -308,7 +319,7 @@ class _RegisterPageState extends State<RegisterPage> {
                           const SizedBox(height: AppSpacing.md),
                           GoogleSignInButton(
                             isLoading: _isGoogleLoading,
-                            onPressed: _handleGoogleSignIn,
+                            onPressed: _isBusy ? null : _handleGoogleSignIn,
                           ),
                         ],
                       ),

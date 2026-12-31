@@ -6,6 +6,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../models/trip_plan_model.dart';
 import '../../widgets/nexvolt_ui.dart';
 import '../../widgets/trip_card.dart';
+import '../../widgets/trip_empty_state.dart';
 
 class TripPlannerScreen extends StatelessWidget {
   const TripPlannerScreen({super.key, this.repository});
@@ -58,7 +59,7 @@ class TripPlannerScreen extends StatelessWidget {
             final trips = snapshot.data ?? const <TripPlanModel>[];
             if (trips.isEmpty) {
               return AppCard(
-                child: EmptyStateView(
+                child: TripEmptyState(
                   icon: Icons.route_outlined,
                   title: 'No saved trips yet',
                   subtitle: 'Calculate a route to save your EV trip plan here.',

@@ -17,6 +17,29 @@ class BookingCard extends StatelessWidget {
   final String? statusLabel;
   final VoidCallback? onTap;
 
+  Color _statusColor(String label) {
+    switch (label.trim().toLowerCase()) {
+      case 'reserved':
+      case 'upcoming':
+        return NexvoltColors.info;
+      case 'completed':
+      case 'paid':
+      case 'confirmed':
+        return NexvoltColors.success;
+      case 'cancelled':
+      case 'failed':
+        return NexvoltColors.error;
+      default:
+        return NexvoltColors.success;
+    }
+  }
+
+  String _formatStatus(String label) {
+    final trimmed = label.trim();
+    if (trimmed.isEmpty) return trimmed;
+    return trimmed[0].toUpperCase() + trimmed.substring(1).toLowerCase();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -57,7 +80,10 @@ class BookingCard extends StatelessWidget {
               ),
             ),
             if (statusLabel != null && statusLabel!.isNotEmpty)
-              StatusBadge(label: statusLabel!, color: NexvoltColors.success),
+              StatusBadge(
+                label: _formatStatus(statusLabel!),
+                color: _statusColor(statusLabel!),
+              ),
           ],
         ),
       ),

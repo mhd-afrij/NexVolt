@@ -19,10 +19,20 @@ class VehicleDetailScreen extends StatelessWidget {
   final AppRepository repository;
   final String vehicleId;
 
-  Future<void> _confirmDelete(BuildContext context, VehicleModel vehicle) async {
+  Future<void> _confirmDelete(
+    BuildContext context,
+    VehicleModel vehicle,
+  ) async {
+    final theme = Theme.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        backgroundColor: theme.colorScheme.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          side: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
         title: Text('Delete ${vehicle.model}?'),
         content: const Text('This removes the vehicle from your garage.'),
         actions: [
@@ -31,6 +41,10 @@ class VehicleDetailScreen extends StatelessWidget {
             child: const Text('Cancel'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: NexvoltColors.error,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('Delete'),
           ),
@@ -63,6 +77,18 @@ class VehicleDetailScreen extends StatelessWidget {
       body: StreamBuilder<List<VehicleModel>>(
         stream: repository.watchVehicles(),
         builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: EmptyStateView(
+                icon: Icons.error_outline_rounded,
+                title: 'Unable to load vehicle',
+                subtitle: 'Check your connection and try again.',
+                actionLabel: 'Back to Garage',
+                onAction: () => context.go('/garage'),
+              ),
+            );
+          }
+
           final vehicles = snapshot.data ?? const <VehicleModel>[];
           final index = vehicles.indexWhere((v) => v.id == vehicleId);
 
@@ -169,6 +195,12 @@ class VehicleDetailScreen extends StatelessWidget {
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: NexvoltColors.error,
+                        side: BorderSide(
+                          color: NexvoltColors.error.withValues(alpha: 0.5),
+                        ),
+                      ),
                       onPressed: () => _confirmDelete(context, vehicle),
                       icon: const Icon(Icons.delete_outline, size: 18),
                       label: const Text('Delete'),

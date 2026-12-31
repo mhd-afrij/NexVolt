@@ -200,7 +200,7 @@ class ShadToast {
                     style: TextButton.styleFrom(
                       foregroundColor: palette.accent,
                       padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 32),
+                      minimumSize: const Size(0, 48),
                     ),
                     child: Text(
                       actionLabel,
@@ -218,8 +218,8 @@ class ShadToast {
                   ),
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(
-                    minWidth: 28,
-                    minHeight: 28,
+                    minWidth: 48,
+                    minHeight: 48,
                   ),
                   tooltip: 'Dismiss',
                 ),
@@ -308,7 +308,7 @@ class ShadAlert extends StatelessWidget {
               style: TextButton.styleFrom(
                 foregroundColor: palette.accent,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
-                minimumSize: const Size(0, 32),
+                minimumSize: const Size(0, 48),
               ),
               child: Text(
                 actionLabel!,
@@ -404,6 +404,7 @@ class ShadAlertDialog {
               onPressed: () => Navigator.of(dialogContext).pop(),
               style: TextButton.styleFrom(
                 foregroundColor: descColor,
+                minimumSize: const Size(0, 48),
               ),
               child: Text(cancelLabel),
             ),
@@ -417,6 +418,7 @@ class ShadAlertDialog {
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.error,
                       foregroundColor: AppColors.white,
+                      minimumSize: const Size(0, 48),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(AppRadius.md),
                       ),
@@ -426,7 +428,7 @@ class ShadAlertDialog {
                 : PrimaryGlowButton(
                     label: confirmLabel,
                     fullWidth: false,
-                    height: 42,
+                    height: 48,
                     onPressed: () {
                       Navigator.of(dialogContext).pop(true as T?);
                       onConfirm?.call();
@@ -453,7 +455,8 @@ class ShadVerifiedBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = _ShadPalette.of(variant);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = _ShadPalette.of(variant, isDark: isDark);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(

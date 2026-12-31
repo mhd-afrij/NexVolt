@@ -6,11 +6,15 @@ import '../../core/theme/app_tokens.dart';
 import '../../models/trip_plan_model.dart';
 import '../../widgets/nexvolt_ui.dart';
 import '../../widgets/trip_card.dart';
+import '../../widgets/trip_empty_state.dart';
 
 class TripHistoryScreen extends StatelessWidget {
   const TripHistoryScreen({super.key, this.repository});
 
   final AppRepository? repository;
+
+  double _finite(double value, [double fallback = 0.0]) =>
+      value.isFinite ? value : fallback;
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +28,7 @@ class TripHistoryScreen extends StatelessWidget {
           builder: (context, snapshot) {
             final trips = snapshot.data ?? const <TripPlanModel>[];
             if (trips.isEmpty) {
-              return EmptyStateView(
+              return TripEmptyState(
                 icon: Icons.history_rounded,
                 title: 'No trip history yet',
                 subtitle: 'Saved trip plans will appear here.',
@@ -38,10 +42,13 @@ class TripHistoryScreen extends StatelessWidget {
               itemCount: trips.length,
               itemBuilder: (context, index) {
                 final t = trips[index];
+                final dist = _finite(t.distanceKm).clamp(0.0, 99999.0);
+                final startBat = _finite(t.batteryAtStart).clamp(0.0, 100.0);
                 return TripCard(
                   label: '${t.startLocationName} → ${t.destinationName}',
                   subtitle:
-                      'Battery at start: ${t.batteryAtStart.round()}% · Status: ${t.status}',
+                      '${dist.toStringAsFixed(0)} km · Start: ${startBat.round()}% · '
+                      '${t.needsChargingStop ? 'Stop needed' : 'Direct'} · ${t.status}',
                 );
               },
             );
