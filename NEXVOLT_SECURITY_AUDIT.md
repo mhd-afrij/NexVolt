@@ -114,3 +114,23 @@ match /stations/{stationId} {
 3. **Short-Term**: Enforce GCP API key restrictions (Web HTTP referrers, Android package + SHA-1) for both Firebase API keys in project `nexvolt-d1e0c`.
 4. **Short-Term**: Align `GarageRepository` (`vehicles`, `timelineEvents`, `distanceLogs`, `maintenance`) and `ChargerProvider` (`chargers`) with `firestore.rules` (either nest under `/users/{uid}/...` or add explicit read-only rules for public catalog data).
 5. **Pre-Release**: Configure release signing keystore in `android/app/build.gradle.kts` and add security response headers in `firebase.json`.
+
+
+---
+
+## Phase 2 Remediation Update (2026-12-30)
+
+- **Hardcoded Admin Bypass — RESOLVED (`570df0e`):**
+  - Replaced `AppRepository.isCurrentUserAdmin() async => true` in [firestore_service.dart](file:///d:/Nexvpot/NexVolt/lib/core/services/firestore_service.dart) with Firebase ID-token custom-claim verification (`FirebaseAuth.instance.currentUser?.getIdTokenResult(forceRefresh)` checking `claims?['admin'] == true` and token `expirationTime` with single-refresh fallback; fails closed to `false` when unauthenticated, uninitialized, or expired).
+  - Added `AppRepository.refreshAdminClaims()` and enforced `isCurrentUserAdmin()` inside `updateStationAvailability(...)`, throwing `StateError` if unauthorized and persisting to `/stations/{stationId}` when remote DB is active.
+  - Updated [station_details_screen.dart](file:///d:/Nexvpot/NexVolt/lib/screens/station/station_details_screen.dart) to handle authorization failures via `refreshAdminClaims()` + destructive `ShadToast`.
+- **Unmatched Top-Level Collections — RESOLVED (`2bc516d`):**
+  - Verified `lib/garage/` and `lib/providers/` had zero incoming imports from `lib/main.dart` or `test/` and removed them alongside other proven-unreachable broken template files.
+- **Secure Admin Provisioning Procedure:**
+  - Grant admin privileges **only** server-side via Firebase Admin SDK (never from Flutter client code or Firestore user documents):
+    ```js
+    // Node.js Firebase Admin SDK (run from secure admin environment)
+    await admin.auth().setCustomUserClaims(targetUid, { admin: true });
+    ```
+  - After setting the claim, the target user must sign out/in or call `AppRepository.refreshAdminClaims()` (`getIdTokenResult(true)`) to receive the updated ID token.
+- **Verification:** Covered by 5 new admin-authorization regression tests in [security_and_persistence_test.dart](file:///d:/Nexvpot/NexVolt/test/core/security_and_persistence_test.dart) (`56/56` tests passing).

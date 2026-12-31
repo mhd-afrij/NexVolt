@@ -78,3 +78,18 @@ SessionTimeoutService (lib/core/services/session_timeout_service.dart)
 
 - **Server-Side Enforcement**: `firestore.rules` enforces `request.auth != null && request.auth.token.admin == true` on `/stations/{stationId}` writes.
 - **Client-Side Check**: `AppRepository.isCurrentUserAdmin()` (`lib/core/services/firestore_service.dart:164`) currently returns `true` unconditionally and should be updated to inspect `FirebaseAuth.instance.currentUser?.getIdTokenResult()` for `claims?['admin'] == true`.
+
+
+---
+
+## Phase 2 Remediation Update (2026-12-30)
+
+- **Admin Authorization (`570df0e`):** `AppRepository.isCurrentUserAdmin()` now verifies `IdTokenResult.claims['admin'] == true` and expiration/refresh, matching `firestore.rules` (`request.auth != null && request.auth.token.admin == true`).
+- **Firestore Persistence (`2e2497b`):** `AppRepository` now reads and persists:
+  - `/stations/{stationId}` (public read in `seedDefaults()`, admin-only write in `updateStationAvailability()`)
+  - `/users/{uid}` (`updateProfile()`, `updateHomeLocation()`, `seedDefaults()`)
+  - `/users/{uid}/vehicles` (`addVehicle()`, `updateVehicleBattery()`, `deleteVehicle()`, `seedDefaults()`)
+  - `/users/{uid}/chargingSessions` (`addChargingActivity()`, `seedDefaults()`)
+  - `/users/{uid}/bookings/{bookingId}` (`createBooking()` with 5-minute duplicate-reservation guard, `seedDefaults()`)
+  - `/users/{uid}/trips/{tripId}` (`saveTripPlan()` deduplicated by `tripId`, `seedDefaults()`)
+- **Orphaned Legacy Collections Removed (`2bc516d`):** Removed unimported `lib/garage/services/garage_repository.dart`, `lib/providers/charger_provider.dart`, and `lib/core/services/firestore_trip_service.dart`.
