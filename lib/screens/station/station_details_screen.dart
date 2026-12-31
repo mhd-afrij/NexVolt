@@ -62,6 +62,9 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
   bool _isFavorite = false;
   bool _isAdmin = false;
   bool _checkingAdmin = true;
+  int _reviewRating = 5;
+  bool _submittingReview = false;
+  final TextEditingController _reviewController = TextEditingController();
   StationModel? _activeStation;
   StreamSubscription<List<StationModel>>? _stationSub;
 
@@ -76,6 +79,7 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
   @override
   void dispose() {
     _stationSub?.cancel();
+    _reviewController.dispose();
     super.dispose();
   }
 
@@ -152,7 +156,7 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
         'station': station,
         'stationId': station?.id ?? widget.stationId,
         'stationName': stationName,
-        'chargerType': _selectedPortType,
+        'initialChargerType': _selectedPortType,
         'amountLkr': 350.0,
       },
     );
@@ -186,7 +190,7 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
   }
 
   void _navigateToNearbyStations() {
-    context.push('/stations?tab=${widget.mainTabIndex}');
+    context.go('/stations?tab=${widget.mainTabIndex}');
   }
 
   void _goToMainTab(int index) {
@@ -434,7 +438,7 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
                       else if (_selectedTab == 2)
                         _buildReserveSection(station, stationName)
                       else
-                        _buildReviewsSection(),
+                        _buildReviewsSection(station),
                       const SizedBox(height: 14),
                     ],
                   ),
@@ -609,38 +613,242 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
     );
   }
 
-  Widget _buildReviewsSection() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          DataAvailabilityBadge(
-            state: DataAvailabilityState.unavailable,
-            detail: 'Driver reviews service is not yet connected',
-          ),
-          SizedBox(height: 12),
-          Text(
-            'No driver reviews yet',
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontWeight: FontWeight.w700,
-              fontSize: 15,
+  Future<void> _submitReview(String stationId) async {
+    final comment = _reviewController.text.trim();
+    if (comment.isEmpty) {
+      ShadToast.show(
+        context,
+        title: 'Please write a short review before submitting.',
+        variant: ShadVariant.warning,
+      );
+      return;
+    }
+    if (_submittingReview) return;
+    setState(() => _submittingReview = true);
+    try {
+      await widget.repository.addStationReview(
+        stationId: stationId,
+        rating: _reviewRating,
+        comment: comment,
+      );
+      if (!mounted) return;
+      _reviewController.clear();
+      setState(() {
+        _reviewRating = 5;
+        _submittingReview = false;
+      });
+      ShadToast.show(
+        context,
+        title: 'Thanks! Your review has been posted.',
+        variant: ShadVariant.success,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _submittingReview = false);
+      ShadToast.show(
+        context,
+        title: 'Could not submit review right now.',
+        variant: ShadVariant.destructive,
+      );
+    }
+  }
+
+  Widget _buildReviewsSection(StationModel? station) {
+    final stationId = station?.id ?? widget.stationId ?? 'station-default';
+    return StreamBuilder<List<Map<String, dynamic>>>(
+      stream: widget.repository.watchStationReviews(stationId),
+      builder: (context, snapshot) {
+        final reviews = snapshot.data ?? const <Map<String, dynamic>>[];
+        final avgRating = reviews.isEmpty
+            ? null
+            : reviews
+                    .map((r) => (r['rating'] as num?)?.toDouble() ?? 5.0)
+                    .reduce((a, b) => a + b) /
+                reviews.length;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.cardBackground,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Rate & Review Station',
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                      if (avgRating != null)
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.star_rounded,
+                              color: Colors.amber,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${avgRating.toStringAsFixed(1)} (${reviews.length})',
+                              style: const TextStyle(
+                                color: AppColors.textPrimary,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: List.generate(5, (index) {
+                      final star = index + 1;
+                      final selected = star <= _reviewRating;
+                      return IconButton(
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 34,
+                          minHeight: 34,
+                        ),
+                        onPressed: () => setState(() => _reviewRating = star),
+                        icon: Icon(
+                          selected
+                              ? Icons.star_rounded
+                              : Icons.star_border_rounded,
+                          color: selected ? Colors.amber : AppColors.textSecondary,
+                          size: 26,
+                        ),
+                      );
+                    }),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _reviewController,
+                    maxLines: 2,
+                    style: const TextStyle(color: AppColors.textPrimary),
+                    decoration: InputDecoration(
+                      hintText: 'Share your charging experience...',
+                      hintStyle: const TextStyle(color: AppColors.textSecondary),
+                      filled: true,
+                      fillColor: AppColors.backgroundBottom,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: AppColors.border),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: AppColors.border),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _submittingReview
+                          ? null
+                          : () => _submitReview(stationId),
+                      icon: _submittingReview
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.rate_review_outlined, size: 18),
+                      label: Text(
+                        _submittingReview ? 'Submitting...' : 'Submit Review',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          SizedBox(height: 4),
-          Text(
-            'Verified charging session reviews will appear here once station feedback is enabled.',
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-          ),
-        ],
-      ),
+            const SizedBox(height: 12),
+            if (reviews.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.cardBackground,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: const Text(
+                  'No driver reviews yet. Be the first to review this station!',
+                  style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                ),
+              )
+            else
+              ...reviews.map((review) {
+                final rating = (review['rating'] as num?)?.toInt() ?? 5;
+                final author = (review['authorName'] as String?) ?? 'Driver';
+                final comment = (review['comment'] as String?) ?? '';
+                return Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.cardBackground,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            author,
+                            style: const TextStyle(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                          Row(
+                            children: List.generate(
+                              5,
+                              (i) => Icon(
+                                i < rating
+                                    ? Icons.star_rounded
+                                    : Icons.star_border_rounded,
+                                color: Colors.amber,
+                                size: 15,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        comment,
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+          ],
+        );
+      },
     );
   }
 

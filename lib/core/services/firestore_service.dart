@@ -41,6 +41,7 @@ class AppRepository {
   List<PaymentMethodModel> _paymentMethods = [];
   List<AppNotificationModel> _notifications = [];
   List<FavoriteStationModel> _favorites = [];
+  final Map<String, List<Map<String, dynamic>>> _stationReviews = {};
 
   bool _isDisposed = false;
   bool get isDisposed => _isDisposed;
@@ -59,6 +60,8 @@ class AppRepository {
       StreamController<List<PaymentMethodModel>>.broadcast();
   final _notificationsController =
       StreamController<List<AppNotificationModel>>.broadcast();
+  final _stationReviewsController =
+      StreamController<Map<String, List<Map<String, dynamic>>>>.broadcast();
 
   void _emit<T>(StreamController<T> controller, T value) {
     if (!_isDisposed && !controller.isClosed) {
@@ -101,6 +104,7 @@ class AppRepository {
       _tripPlansController.close(),
       _paymentMethodsController.close(),
       _notificationsController.close(),
+      _stationReviewsController.close(),
     ]);
   }
 
@@ -911,5 +915,85 @@ class AppRepository {
         .map((n) => n.notificationId == id ? n.copyWith(isRead: true) : n)
         .toList(growable: false);
     _emit(_notificationsController, _notifications);
+  }
+
+  Stream<List<Map<String, dynamic>>> watchStationReviews(
+    String stationId,
+  ) async* {
+    if (_useRemoteDb &&
+        Firebase.apps.isNotEmpty &&
+        !_stationReviews.containsKey(stationId)) {
+      try {
+        final snap = await FirebaseFirestore.instance
+            .collection('stations')
+            .doc(stationId)
+            .collection('reviews')
+            .orderBy('createdAt', descending: true)
+            .limit(30)
+            .get()
+            .timeout(const Duration(seconds: 4));
+        if (snap.docs.isNotEmpty) {
+          _stationReviews[stationId] = snap.docs
+              .map((d) => {'id': d.id, ...d.data()})
+              .toList(growable: false);
+        }
+      } catch (_) {
+        // Keep local cache on network/permission error.
+      }
+    }
+    yield List<Map<String, dynamic>>.unmodifiable(
+      _stationReviews[stationId] ?? const <Map<String, dynamic>>[],
+    );
+    yield* _stationReviewsController.stream.map(
+      (all) => List<Map<String, dynamic>>.unmodifiable(
+        all[stationId] ?? const <Map<String, dynamic>>[],
+      ),
+    );
+  }
+
+  Future<void> addStationReview({
+    required String stationId,
+    required int rating,
+    required String comment,
+    String? authorName,
+  }) async {
+    if (_isDisposed) return;
+    final cleanComment = comment.trim();
+    if (cleanComment.isEmpty) return;
+
+    final resolvedAuthor = (authorName?.trim().isNotEmpty == true)
+        ? authorName!.trim()
+        : ((_profile['name'] as String?)?.trim().isNotEmpty == true
+            ? (_profile['name'] as String).trim()
+            : 'NexVolt Driver');
+
+    final entry = <String, dynamic>{
+      'id': 'rev-${DateTime.now().microsecondsSinceEpoch}',
+      'authorName': resolvedAuthor,
+      'rating': rating.clamp(1, 5),
+      'comment': cleanComment,
+      'createdAt': DateTime.now().toIso8601String(),
+    };
+
+    if (_useRemoteDb && Firebase.apps.isNotEmpty) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('stations')
+            .doc(stationId)
+            .collection('reviews')
+            .doc(entry['id'] as String)
+            .set({
+              ...entry,
+              'userId': _activeUid ?? 'guest',
+              'createdAt': FieldValue.serverTimestamp(),
+            });
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
+
+    final current = _stationReviews[stationId] ?? const <Map<String, dynamic>>[];
+    _stationReviews[stationId] = [entry, ...current];
+    _emit(_stationReviewsController, _stationReviews);
   }
 }

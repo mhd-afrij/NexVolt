@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/services/local_auth_service.dart';
@@ -6,7 +7,6 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/theme/text_styles.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/shad_feedback.dart';
-import '../vehicles/vehicle_details_add.dart';
 
 class OtpScreen extends StatefulWidget {
   final String verificationId;
@@ -68,22 +68,13 @@ class _OtpScreenState extends State<OtpScreen> {
       if (!mounted) return;
       setState(() => isLoading = false);
 
-      final userId =
-          LocalAuthService.currentUserId ??
-          'user-${DateTime.now().millisecondsSinceEpoch}';
-
       ShadToast.show(
         context,
         title: 'Phone number verified successfully!',
         variant: ShadVariant.success,
       );
 
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => VehicleDetailsAddScreen(userId: userId),
-        ),
-      );
+      GoRouter.maybeOf(context)?.go('/auth-check');
     } catch (e) {
       if (!mounted) return;
       setState(() => isLoading = false);

@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/services/local_auth_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/text_styles.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/shad_feedback.dart';
-import 'auth_check_screen.dart';
-import 'otp_screen.dart';
 
 class VerificationScreen extends StatefulWidget {
   const VerificationScreen({super.key});
@@ -59,21 +58,16 @@ class _VerificationScreenState extends State<VerificationScreen> {
       if (!mounted) return;
       setState(() => isLoading = false);
       if (verificationId.isEmpty && LocalAuthService.isSignedIn) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => const AuthCheckScreen()),
-        );
+        context.go('/auth-check');
         return;
       }
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => OtpScreen(
-            verificationId: verificationId,
-            phoneNumber: phoneNumber,
-            resendToken: resendToken,
-          ),
-        ),
+      context.push(
+        '/otp/verify',
+        extra: {
+          'verificationId': verificationId,
+          'phoneNumber': phoneNumber,
+          'resendToken': resendToken,
+        },
       );
     } catch (e) {
       if (!mounted) return;
@@ -103,7 +97,13 @@ class _VerificationScreenState extends State<VerificationScreen> {
                 children: [
                   GlowIconButton(
                     icon: Icons.arrow_back_rounded,
-                    onPressed: () => Navigator.of(context).maybePop(),
+                    onPressed: () {
+                      if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go('/login');
+                      }
+                    },
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   Text(

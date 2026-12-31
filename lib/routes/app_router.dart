@@ -9,6 +9,7 @@ import '../screens/auth/welcome_screen.dart';
 import '../screens/auth/language_screen.dart';
 import '../screens/auth/login_page.dart';
 import '../screens/auth/register_page.dart';
+import '../screens/auth/otp_screen.dart';
 import '../screens/auth/verification_screen.dart';
 import '../screens/booking/booking_history_screen.dart';
 import '../screens/booking/booking_screen.dart';
@@ -49,6 +50,7 @@ class AppRouter {
     '/login',
     '/signup',
     '/otp',
+    '/otp/verify',
   };
 
   static final GlobalKey<NavigatorState> _rootNavigatorKey =
@@ -119,6 +121,18 @@ class AppRouter {
           path: '/otp',
           name: 'otp',
           builder: (context, state) => const VerificationScreen(),
+        ),
+        GoRoute(
+          path: '/otp/verify',
+          name: 'otpVerify',
+          builder: (context, state) {
+            final extra = state.extra as Map<String, dynamic>?;
+            return OtpScreen(
+              verificationId: extra?['verificationId'] as String? ?? '',
+              phoneNumber: extra?['phoneNumber'] as String? ?? '',
+              resendToken: extra?['resendToken'] as int?,
+            );
+          },
         ),
         GoRoute(
           path: '/vehicle-setup',
