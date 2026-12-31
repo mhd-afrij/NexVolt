@@ -129,8 +129,10 @@ class AppRepository {
     if (_isDisposed) return;
     if (_useRemoteDb && Firebase.apps.isNotEmpty) {
       try {
-        final stationsSnap =
-            await FirebaseFirestore.instance.collection('stations').get();
+        final stationsSnap = await FirebaseFirestore.instance
+            .collection('stations')
+            .get()
+            .timeout(const Duration(seconds: 5));
         if (stationsSnap.docs.isNotEmpty) {
           _stations = stationsSnap.docs
               .map((doc) => StationModel.fromMap(doc.id, doc.data()))

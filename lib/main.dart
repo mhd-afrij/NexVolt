@@ -55,7 +55,7 @@ class _BootstrapAppState extends State<_BootstrapApp> {
     }
 
     final repository = AppRepository(useRemoteDb: true);
-    await repository.seedDefaults();
+    unawaited(repository.seedDefaults());
     _resolvedRepository = repository;
 
     return _BootstrapState(
@@ -71,6 +71,7 @@ class _BootstrapAppState extends State<_BootstrapApp> {
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const MaterialApp(
+            title: 'NexVolt',
             debugShowCheckedModeBanner: false,
             home: ColoredBox(color: AppColors.background),
           );
