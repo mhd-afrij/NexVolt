@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/constants/data_availability.dart';
 import '../../core/services/firestore_service.dart';
 import '../../core/services/location_service.dart';
 import '../../core/services/weather_service.dart';
 import '../../models/weather_snapshot.dart';
+import '../../widgets/data_availability_badge.dart';
 import '../../widgets/shad_feedback.dart';
 
 class WeatherScreen extends StatefulWidget {
@@ -199,6 +201,15 @@ class _WeatherScreenState extends State<WeatherScreen> {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            DataAvailabilityBadge(
+                              state: _weather == null
+                                  ? DataAvailabilityState.unavailable
+                                  : DataAvailabilityState.live,
+                              detail: _weather == null
+                                  ? 'Weather feed unavailable'
+                                  : 'Live weather from OpenWeather / Open-Meteo',
+                            ),
+                            const SizedBox(height: 6),
                             // Show only the city name (first part before comma)
                             Text(
                               _label.split(',').first.trim(),

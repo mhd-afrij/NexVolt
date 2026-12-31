@@ -37,13 +37,15 @@ class GlassCard extends StatelessWidget {
     final fill =
         backgroundColor ??
         (isDark
-            ? AppColors.surface.withValues(alpha: 0.86)
-            : Theme.of(context).cardColor);
+            ? AppColors.surface.withValues(alpha: 0.82)
+            : Colors.white.withValues(alpha: 0.72));
     final stroke =
         borderColor ??
         (glow
-            ? AppColors.primary.withValues(alpha: 0.35)
-            : (isDark ? AppColors.border : Theme.of(context).dividerColor));
+            ? AppColors.primary.withValues(alpha: 0.38)
+            : (isDark
+                  ? AppColors.border
+                  : Colors.white.withValues(alpha: 0.68)));
 
     Widget content = Container(
       padding: padding,
@@ -51,7 +53,9 @@ class GlassCard extends StatelessWidget {
         color: fill,
         borderRadius: BorderRadius.circular(borderRadius),
         border: Border.all(color: stroke, width: 1),
-        boxShadow: glow ? AppShadows.emeraldGlow : null,
+        boxShadow: glow
+            ? AppShadows.emeraldGlow
+            : (isDark ? null : AppShadows.cardLight),
       ),
       child: child,
     );
@@ -60,7 +64,7 @@ class GlassCard extends StatelessWidget {
       content = ClipRRect(
         borderRadius: BorderRadius.circular(borderRadius),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
           child: content,
         ),
       );
@@ -695,22 +699,74 @@ class GlassBottomNavigation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark
-            ? AppColors.surface.withValues(alpha: 0.94)
-            : Theme.of(context).cardColor,
-        border: Border(
-          top: BorderSide(
-            color: isDark ? AppColors.border : Theme.of(context).dividerColor,
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          0,
+          AppSpacing.lg,
+          AppSpacing.md,
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Container(
+              decoration: BoxDecoration(
+                color: isDark
+                    ? const Color(0xE0101713)
+                    : const Color(0xE6141816),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.14),
+                  width: 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.28),
+                    blurRadius: 24,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: NavigationBarTheme(
+                data: NavigationBarThemeData(
+                  height: 64,
+                  backgroundColor: Colors.transparent,
+                  indicatorColor: AppColors.primary.withValues(alpha: 0.20),
+                  iconTheme: WidgetStateProperty.resolveWith((states) {
+                    final selected = states.contains(WidgetState.selected);
+                    return IconThemeData(
+                      color: selected
+                          ? AppColors.primary
+                          : Colors.white.withValues(alpha: 0.72),
+                      size: 22,
+                    );
+                  }),
+                  labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                    final selected = states.contains(WidgetState.selected);
+                    return TextStyle(
+                      color: selected
+                          ? AppColors.white
+                          : Colors.white.withValues(alpha: 0.68),
+                      fontSize: 11,
+                      fontWeight:
+                          selected ? FontWeight.w600 : FontWeight.w500,
+                    );
+                  }),
+                ),
+                child: NavigationBar(
+                  selectedIndex: selectedIndex,
+                  onDestinationSelected: onDestinationSelected,
+                  backgroundColor: Colors.transparent,
+                  elevation: 0,
+                  destinations: destinations,
+                ),
+              ),
+            ),
           ),
         ),
-      ),
-      child: NavigationBar(
-        selectedIndex: selectedIndex,
-        onDestinationSelected: onDestinationSelected,
-        backgroundColor: Colors.transparent,
-        destinations: destinations,
       ),
     );
   }

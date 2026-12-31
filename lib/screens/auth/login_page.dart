@@ -1,6 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_strings.dart';
@@ -87,6 +89,7 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   String _loginErrorMessage(Object error, AppStrings s) {
+    debugPrint('Login/Google sign-in error: $error');
     if (error is FirebaseAuthException) {
       switch (error.code) {
         case 'user-not-found':
@@ -102,8 +105,32 @@ class _LoginPageState extends State<LoginPage> {
         case 'network-request-failed':
           return 'Network error. Check your internet connection.';
         case 'popup-closed-by-user':
+        case 'cancelled-popup-request':
+        case 'web-context-cancelled':
+        case 'canceled':
           return 'Google sign-in was cancelled.';
+        case 'operation-not-allowed':
+          return 'Google sign-in is not enabled for this Firebase project.';
+        case 'account-exists-with-different-credential':
+          return 'An account already exists with a different sign-in method.';
+        default:
+          final msg = error.message?.trim();
+          if (msg != null && msg.isNotEmpty) return msg;
+          return 'Sign-in failed (${error.code}).';
       }
+    }
+    if (error is GoogleSignInException) {
+      if (error.code == GoogleSignInExceptionCode.canceled) {
+        return 'Google sign-in was cancelled.';
+      }
+      return error.description?.trim().isNotEmpty == true
+          ? error.description!
+          : 'Google sign-in failed (${error.code.name}).';
+    }
+    if (error is PlatformException) {
+      final msg = error.message?.trim();
+      if (msg != null && msg.isNotEmpty) return msg;
+      return 'Sign-in failed (${error.code}).';
     }
     return s.errorUnexpected;
   }

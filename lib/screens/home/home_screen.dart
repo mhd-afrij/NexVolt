@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -187,6 +189,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
 
     return Scaffold(
+      extendBody: true,
       backgroundColor: theme.scaffoldBackgroundColor,
       body: bodyContent,
       bottomNavigationBar: GlassBottomNavigation(
@@ -232,6 +235,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
     AppConfig.fallbackLongitude,
   );
   bool _loadingWeather = true;
+  String _selectedMode = 'D';
 
   String _resolveWelcomeName(Map<String, dynamic> profile) {
     final first = (profile['firstName'] as String?)?.trim();
@@ -362,11 +366,16 @@ class _DashboardScreenState extends State<_DashboardScreen> {
     return RefreshIndicator(
       onRefresh: () => _loadLocationAndWeather(forceRefresh: true),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.md,
+          AppSpacing.lg,
+          108,
+        ),
         children: [
           if (widget.startupWarning != null)
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.only(bottom: AppSpacing.md),
               child: ShadAlert(
                 title: 'Local Mode Active',
                 description: widget.startupWarning,
@@ -378,380 +387,435 @@ class _DashboardScreenState extends State<_DashboardScreen> {
             builder: (context, snapshot) {
               final profile = snapshot.data ?? const <String, dynamic>{};
               final name = _resolveWelcomeName(profile);
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              return _InteractiveCockpitCard(
+                semanticsLabel: 'Profile for $name. Tap to open Profile',
                 onTap: widget.onGoToAccount,
-                child: GlassCard(
-                  glow: true,
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 50,
-                        height: 50,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppColors.primary.withValues(alpha: 0.14),
-                          border: Border.all(
-                            color: AppColors.primary.withValues(alpha: 0.65),
-                            width: 1.5,
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.primary.withValues(alpha: 0.12),
+                        border: Border.all(
+                          color: AppColors.primary.withValues(alpha: 0.45),
+                          width: 1.2,
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.person_outline_rounded,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Welcome back,',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: AppColors.secondaryText),
                           ),
-                        ),
-                        child: const Icon(
-                          Icons.person_outline_rounded,
-                          color: AppColors.primary,
-                        ),
+                          const SizedBox(height: 2),
+                          Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(
+                                  color: Theme.of(context).colorScheme.onSurface,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Welcome back,',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              name,
-                              style: Theme.of(context).textTheme.headlineSmall
-                                  ?.copyWith(color: AppColors.primary),
-                            ),
-                          ],
-                        ),
-                      ),
-                      GlowIconButton(
-                        icon: Icons.notifications_none_rounded,
-                        tooltip: 'Notifications',
-                        onPressed: () {
-                          GlassBottomSheet.show(
-                            context: context,
-                            builder: (_) => const Padding(
-                              padding: EdgeInsets.all(AppSpacing.xl),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Notifications',
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.white,
-                                    ),
+                    ),
+                    GlowIconButton(
+                      icon: Icons.notifications_none_rounded,
+                      tooltip: 'Notifications',
+                      onPressed: () {
+                        GlassBottomSheet.show(
+                          context: context,
+                          builder: (_) => const Padding(
+                            padding: EdgeInsets.all(AppSpacing.xl),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Notifications',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.white,
                                   ),
-                                  SizedBox(height: AppSpacing.md),
-                                  EmptyState(
-                                    icon: Icons.notifications_off_outlined,
-                                    title: 'All caught up',
-                                    subtitle:
-                                        'Charging alerts and booking updates will appear here.',
-                                  ),
-                                ],
-                              ),
+                                ),
+                                SizedBox(height: AppSpacing.md),
+                                EmptyState(
+                                  icon: Icons.notifications_off_outlined,
+                                  title: 'All caught up',
+                                  subtitle:
+                                      'Charging alerts and booking updates will appear here.',
+                                ),
+                              ],
                             ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ),
               );
             },
           ),
-          const SizedBox(height: 10),
-          GestureDetector(
-            onTap: widget.onGoToGarage,
-            child: _CardBox(
-              borderColor: AppColors.primary.withValues(alpha: 0.5),
-              glowColor: AppColors.primary.withValues(alpha: 0.2),
-              child: StreamBuilder<List<VehicleModel>>(
-                stream: widget.repository.watchVehicles(),
-                builder: (context, snapshot) {
-                  final vehicle = snapshot.data?.isNotEmpty == true
-                      ? snapshot.data!.first
-                      : const VehicleModel(
-                          model: 'No Vehicle',
-                          plate: 'Not set',
-                          batteryPercent: 0,
-                        );
-                  return Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    vehicle.model,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.w700),
-                                  ),
+          const SizedBox(height: AppSpacing.md),
+          StreamBuilder<List<VehicleModel>>(
+            stream: widget.repository.watchVehicles(),
+            builder: (context, snapshot) {
+              final hasVehicle = snapshot.data?.isNotEmpty == true;
+              final vehicle = hasVehicle
+                  ? snapshot.data!.first
+                  : const VehicleModel(
+                      model: 'No Vehicle',
+                      plate: 'Not set',
+                      batteryPercent: 0,
+                    );
+              return _InteractiveCockpitCard(
+                semanticsLabel: hasVehicle
+                    ? 'Vehicle status: ${vehicle.model}. Tap to open Garage'
+                    : 'No vehicle added. Tap to add your EV in Garage',
+                onTap: widget.onGoToGarage,
+                radius: AppRadius.xl,
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                borderColor: AppColors.primary.withValues(alpha: 0.45),
+                boxShadow: AppShadows.emeraldGlow,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  vehicle.model,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.w700),
                                 ),
-                                if (snapshot.data?.isNotEmpty == true) ...[
-                                  const SizedBox(width: 8),
-                                  const ShadVerifiedBadge(label: 'Verified'),
-                                ],
+                              ),
+                              if (hasVehicle) ...[
+                                const SizedBox(width: AppSpacing.sm),
+                                const ShadVerifiedBadge(label: 'Verified'),
                               ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              vehicle.plate,
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                            if (vehicle.batteryVoltage.isNotEmpty ||
-                                vehicle.connectorType.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                [
-                                  if (vehicle.batteryVoltage.isNotEmpty)
-                                    vehicle.batteryVoltage,
-                                  if (vehicle.connectorType.isNotEmpty)
-                                    vehicle.connectorType,
-                                ].join(' • '),
-                                style: const TextStyle(
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
                             ],
-                            const SizedBox(height: 8),
-                            if (vehicle.batteryPercent > 0) ...[
-                              Text(
-                                'Battery: ${vehicle.batteryPercent}%',
-                                style: const TextStyle(
-                                  color: AppColors.textPrimary,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            vehicle.plate,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.secondaryText,
+                            ),
+                          ),
+                          if (vehicle.batteryVoltage.isNotEmpty ||
+                              vehicle.connectorType.isNotEmpty) ...[
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              [
+                                if (vehicle.batteryVoltage.isNotEmpty)
+                                  vehicle.batteryVoltage,
+                                if (vehicle.connectorType.isNotEmpty)
+                                  vehicle.connectorType,
+                              ].join(' • '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.secondaryText,
+                                fontSize: 13,
                               ),
-                              const SizedBox(height: 8),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(999),
-                                child: LinearProgressIndicator(
-                                  value: (vehicle.batteryPercent / 100).clamp(
-                                    0.0,
-                                    1.0,
-                                  ),
-                                  minHeight: 9,
-                                  backgroundColor:
-                                      AppColors.cardBackgroundElevated,
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    _batteryColor(vehicle.batteryPercent),
-                                  ),
-                                ),
-                              ),
-                            ] else
-                              Text(
-                                snapshot.data?.isNotEmpty == true
-                                    ? 'Ready to charge'
-                                    : 'Tap to add your EV',
-                                style: const TextStyle(
-                                  color: Color(0xFF00E58A),
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
+                            ),
                           ],
+                          const SizedBox(height: AppSpacing.sm),
+                          if (vehicle.batteryPercent > 0) ...[
+                            Text(
+                              'Battery: ${vehicle.batteryPercent}%',
+                              style: const TextStyle(
+                                color: AppColors.white,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.pill,
+                              ),
+                              child: LinearProgressIndicator(
+                                value: (vehicle.batteryPercent / 100).clamp(
+                                  0.0,
+                                  1.0,
+                                ),
+                                minHeight: 8,
+                                backgroundColor: AppColors.elevated,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  _batteryColor(vehicle.batteryPercent),
+                                ),
+                              ),
+                            ),
+                          ] else
+                            Text(
+                              hasVehicle
+                                  ? 'Ready to charge'
+                                  : 'Tap to add your EV',
+                              style: const TextStyle(
+                                color: AppColors.primary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          const SizedBox(height: AppSpacing.sm),
+                          _DriveModePill(
+                            selectedMode: _selectedMode,
+                            onChanged: (mode) =>
+                                setState(() => _selectedMode = mode),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Container(
+                      width: 108,
+                      height: 76,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: AppColors.background,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.10),
+                          width: 1,
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Container(
-                        width: 108,
-                        height: 76,
-                        clipBehavior: Clip.antiAlias,
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: AppColors.primary.withValues(alpha: 0.45),
-                            width: 1.2,
-                          ),
-                        ),
-                        child: snapshot.data?.isNotEmpty == true
-                            ? Image.asset(
-                                _vehicleImageAsset(vehicle),
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) => const Icon(
-                                  Icons.electric_car,
-                                  size: 34,
-                                  color: AppColors.primary,
-                                ),
-                              )
-                            : const Icon(
+                      child: hasVehicle
+                          ? Image.asset(
+                              _vehicleImageAsset(vehicle),
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => const Icon(
                                 Icons.electric_car,
-                                size: 34,
+                                size: 32,
                                 color: AppColors.primary,
                               ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
+                            )
+                          : const Icon(
+                              Icons.electric_car,
+                              size: 32,
+                              color: AppColors.primary,
+                            ),
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: GestureDetector(
-                  onTap: () => context.push(
-                    '/weather',
-                    extra: {
-                      'latitude': _currentLatLng.latitude,
-                      'longitude': _currentLatLng.longitude,
-                    },
-                  ),
-                  child: _CardBox(
-                    backgroundColor: const Color(0xFF101713),
-                    borderColor: const Color(0xFF00E58A).withValues(alpha: 0.28),
-                    glowColor: const Color(0xFF00E58A).withValues(alpha: 0.12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: AppSpacing.md),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final weatherCard = _InteractiveCockpitCard(
+                semanticsLabel: _weather == null
+                    ? 'Weather unavailable in $_locationLabel. Tap to view forecast'
+                    : 'Weather in $_locationLabel: ${((_weather!.temperature - 32) * 5 / 9).toStringAsFixed(1)} degrees Celsius, ${_weather!.summary}. Tap to view forecast',
+                onTap: () => context.push(
+                  '/weather',
+                  extra: {
+                    'latitude': _currentLatLng.latitude,
+                    'longitude': _currentLatLng.longitude,
+                  },
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
                       children: [
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.location_on,
-                              size: 18,
-                              color: Color(0xFF00E58A),
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                _locationLabel.split(',').first.trim(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Color(0xFF929D96),
-                                ),
-                              ),
-                            ),
-                          ],
+                        const Icon(
+                          Icons.location_on,
+                          size: 16,
+                          color: AppColors.primary,
                         ),
-                        const SizedBox(height: 10),
-                        if (_loadingWeather)
-                          const SizedBox(
-                            height: 24,
-                            width: 24,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Color(0xFF00E58A),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            _locationLabel.split(',').first.trim(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.secondaryText,
+                              fontSize: 13,
                             ),
-                          )
-                        else
-                          Text(
-                            _weather == null
-                                ? 'Weather unavailable'
-                                : '${((_weather!.temperature - 32) * 5 / 9).toStringAsFixed(1)} °C',
-                            style: Theme.of(context).textTheme.headlineSmall
-                                ?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: _weather == null
-                                      ? AppColors.white
-                                      : const Color(0xFF00E58A),
-                                ),
-                          ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _weather?.summary ?? 'Tap to retry forecast',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFF929D96),
                           ),
                         ),
                       ],
                     ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: GestureDetector(
-                  onTap: () => context.push('/favorites'),
-                  child: _CardBox(
-                    backgroundColor: AppColors.cardBackgroundElevated,
-                    child: StreamBuilder<List<StationModel>>(
-                      stream: widget.repository.watchFavoriteStations(),
-                      builder: (context, snapshot) {
-                        final station = snapshot.data?.isNotEmpty == true
-                            ? snapshot.data!.first
-                            : null;
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Row(
-                              children: [
-                                Icon(
-                                  Icons.star_rounded,
-                                  size: 18,
-                                  color: AppColors.star,
-                                ),
-                                SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    'Favorite Station',
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
+                    const SizedBox(height: AppSpacing.md),
+                    if (_loadingWeather)
+                      const SizedBox(
+                        height: 24,
+                        width: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.primary,
+                        ),
+                      )
+                    else
+                      Text(
+                        _weather == null
+                            ? 'Weather unavailable'
+                            : '${((_weather!.temperature - 32) * 5 / 9).toStringAsFixed(1)} °C',
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: _weather == null
+                                  ? AppColors.white
+                                  : AppColors.primary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
                               ],
                             ),
-                            const SizedBox(height: 10),
-                            Text(
-                              station?.name ?? 'Not selected',
-                              style: Theme.of(context).textTheme.titleSmall
-                                  ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _weather?.summary ?? 'Tap to view forecast',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.secondaryText,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+
+              final favoriteCard = StreamBuilder<List<StationModel>>(
+                stream: widget.repository.watchFavoriteStations(),
+                builder: (context, snapshot) {
+                  final station = snapshot.data?.isNotEmpty == true
+                      ? snapshot.data!.first
+                      : null;
+                  return _InteractiveCockpitCard(
+                    semanticsLabel: station != null
+                        ? 'Favorite station: ${station.name}, ${station.distanceKm.toStringAsFixed(1)} kilometers away. Tap to manage'
+                        : 'No favorite station yet. Tap to choose a station',
+                    onTap: () => context.push('/favorites'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(
+                              Icons.star_rounded,
+                              size: 16,
+                              color: AppColors.star,
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              station?.address ?? 'Tap to manage',
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.accent.withValues(alpha: 0.17),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: AppColors.accent.withValues(
-                                    alpha: 0.35,
-                                  ),
-                                ),
-                              ),
+                            SizedBox(width: 6),
+                            Expanded(
                               child: Text(
-                                '${station?.distanceKm.toStringAsFixed(1) ?? '0.0'} miles',
-                                style: const TextStyle(
-                                  color: AppColors.textPrimary,
-                                  fontWeight: FontWeight.w600,
+                                'Favorite Station',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppColors.secondaryText,
+                                  fontSize: 13,
                                 ),
                               ),
                             ),
                           ],
-                        );
-                      },
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        Text(
+                          station?.name ?? 'No favorite yet',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          station?.address ?? 'Tap to choose a station',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.secondaryText,
+                            fontSize: 13,
+                          ),
+                        ),
+                        if (station != null) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.elevated,
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.pill,
+                              ),
+                              border: Border.all(
+                                color: AppColors.accent.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Text(
+                              '${station.distanceKm.toStringAsFixed(1)} km',
+                              style: const TextStyle(
+                                color: AppColors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ),
+                  );
+                },
+              );
+
+              if (constraints.maxWidth < 360) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    weatherCard,
+                    const SizedBox(height: AppSpacing.md),
+                    favoriteCard,
+                  ],
+                );
+              }
+
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: weatherCard),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(child: favoriteCard),
+                  ],
                 ),
-              ),
-            ],
+              );
+            },
           ),
-          const SizedBox(height: 10),
-          _CardBox(
-            borderColor: AppColors.accent.withValues(alpha: 0.45),
-            glowColor: AppColors.accent.withValues(alpha: 0.25),
+          const SizedBox(height: AppSpacing.md),
+          _InteractiveCockpitCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -767,91 +831,87 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                     ),
                     TextButton.icon(
                       onPressed: openMapExplorer,
-                      icon: const Icon(Icons.fullscreen),
+                      icon: const Icon(Icons.fullscreen, size: 18),
                       label: const Text('Maximize'),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                GestureDetector(
-                  onTap: openMapExplorer,
-                  child: SizedBox(
-                    height: 220,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: Stack(
-                        children: [
-                          Positioned.fill(
-                            child: StreamBuilder<List<StationModel>>(
-                              stream: widget.repository.watchStations(),
-                              builder: (context, stationSnap) {
-                                final stations =
-                                    stationSnap.data ?? const <StationModel>[];
-                                if (widget.enableMaps &&
-                                    MapAvailability.isSupported) {
-                                  final markers = <Marker>{
-                                    Marker(
-                                      markerId: const MarkerId('preview-me'),
-                                      position: _currentLatLng,
-                                      infoWindow: const InfoWindow(
-                                        title: 'You are here',
-                                      ),
-                                    ),
-                                    ...stations.map(
-                                      (s) => Marker(
-                                        markerId: MarkerId('st-${s.id}'),
-                                        position: LatLng(
-                                          s.latitude,
-                                          s.longitude,
-                                        ),
-                                        infoWindow: InfoWindow(
-                                          title: s.name,
-                                          snippet:
-                                              '${s.availableSlots}/${s.totalSlots} ports',
+                const SizedBox(height: AppSpacing.sm),
+                Semantics(
+                  button: true,
+                  label: 'Open Map Explorer',
+                  child: GestureDetector(
+                    onTap: openMapExplorer,
+                    child: SizedBox(
+                      height: 220,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: StreamBuilder<List<StationModel>>(
+                                stream: widget.repository.watchStations(),
+                                builder: (context, stationSnap) {
+                                  final stations =
+                                      stationSnap.data ??
+                                      const <StationModel>[];
+                                  if (widget.enableMaps &&
+                                      MapAvailability.isSupported) {
+                                    final markers = <Marker>{
+                                      Marker(
+                                        markerId: const MarkerId('preview-me'),
+                                        position: _currentLatLng,
+                                        infoWindow: const InfoWindow(
+                                          title: 'You are here',
                                         ),
                                       ),
-                                    ),
-                                  };
-                                  return GoogleMap(
-                                    initialCameraPosition: CameraPosition(
-                                      target: _currentLatLng,
-                                      zoom: 13,
-                                    ),
-                                    myLocationButtonEnabled: false,
-                                    zoomControlsEnabled: false,
-                                    markers: markers,
+                                      ...stations.map(
+                                        (s) => Marker(
+                                          markerId: MarkerId('st-${s.id}'),
+                                          position: LatLng(
+                                            s.latitude,
+                                            s.longitude,
+                                          ),
+                                          infoWindow: InfoWindow(
+                                            title: s.name,
+                                            snippet:
+                                                '${s.availableSlots}/${s.totalSlots} ports',
+                                          ),
+                                        ),
+                                      ),
+                                    };
+                                    return GoogleMap(
+                                      initialCameraPosition: CameraPosition(
+                                        target: _currentLatLng,
+                                        zoom: 13,
+                                      ),
+                                      myLocationButtonEnabled: false,
+                                      zoomControlsEnabled: false,
+                                      markers: markers,
+                                    );
+                                  }
+                                  return _OfflineMapPlaceholder(
+                                    locationLabel: _locationLabel,
+                                    stationCount: stations.length,
                                   );
-                                }
-                                return _OfflineMapPlaceholder(
-                                  locationLabel: _locationLabel,
-                                  stationCount: stations.length,
-                                  onOpenExplorer: openMapExplorer,
-                                );
-                              },
+                                },
+                              ),
                             ),
-                          ),
-                          Positioned(
-                            right: 12,
-                            bottom: 12,
-                            child: Column(
-                              children: [
-                                FloatingActionButton.small(
-                                  heroTag: 'map-open',
-                                  backgroundColor: AppColors.primary,
-                                  onPressed: openMapExplorer,
-                                  child: const Icon(Icons.open_in_full),
-                                ),
-                                const SizedBox(height: 8),
-                                FloatingActionButton.small(
-                                  heroTag: 'map-refresh',
-                                  backgroundColor: AppColors.accent,
-                                  onPressed: _loadLocationAndWeather,
-                                  child: const Icon(Icons.my_location),
-                                ),
-                              ],
+                            Positioned(
+                              right: AppSpacing.md,
+                              bottom: AppSpacing.md,
+                              child: FloatingActionButton.small(
+                                heroTag: 'map-refresh',
+                                tooltip: 'Refresh current location',
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: AppColors.background,
+                                onPressed: () =>
+                                    _loadLocationAndWeather(forceRefresh: true),
+                                child: const Icon(Icons.my_location),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -865,47 +925,107 @@ class _DashboardScreenState extends State<_DashboardScreen> {
   }
 }
 
-class _CardBox extends StatelessWidget {
-  const _CardBox({
+class _InteractiveCockpitCard extends StatefulWidget {
+  const _InteractiveCockpitCard({
     required this.child,
-    this.backgroundColor,
+    this.onTap,
+    this.semanticsLabel,
+    this.padding = const EdgeInsets.all(AppSpacing.md + 2),
+    this.radius = AppRadius.lg,
     this.borderColor,
-    this.glowColor,
+    this.boxShadow,
   });
 
   final Widget child;
-  final Color? backgroundColor;
+  final VoidCallback? onTap;
+  final String? semanticsLabel;
+  final EdgeInsetsGeometry padding;
+  final double radius;
   final Color? borderColor;
-  final Color? glowColor;
+  final List<BoxShadow>? boxShadow;
+
+  @override
+  State<_InteractiveCockpitCard> createState() =>
+      _InteractiveCockpitCardState();
+}
+
+class _InteractiveCockpitCardState extends State<_InteractiveCockpitCard> {
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isLight = theme.brightness == Brightness.light;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: isLight
-            ? theme.cardColor
-            : (backgroundColor ?? AppColors.cardBackground),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isLight
-              ? theme.dividerColor
-              : (borderColor ?? AppColors.cardBorder),
-        ),
-        boxShadow: [
-          BoxShadow(
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final borderRadius = BorderRadius.circular(widget.radius);
+
+    Widget surface = ClipRRect(
+      borderRadius: borderRadius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Container(
+          decoration: BoxDecoration(
             color: isLight
-                ? const Color(0x0F0F172A)
-                : (glowColor ?? const Color(0x4D000000)),
-            blurRadius: isLight ? 12 : 24,
-            offset: Offset(0, isLight ? 4 : 10),
+                ? Colors.white.withValues(alpha: 0.72)
+                : AppColors.surface.withValues(alpha: 0.78),
+            borderRadius: borderRadius,
+            border: Border.all(
+              color: isLight
+                  ? Colors.white.withValues(alpha: 0.75)
+                  : (widget.borderColor ?? AppColors.border),
+            ),
+            boxShadow: isLight
+                ? AppShadows.cardLight
+                : (widget.boxShadow ??
+                      [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.35),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8),
+                        ),
+                      ]),
           ),
-        ],
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: borderRadius,
+            clipBehavior: Clip.antiAlias,
+            child: widget.onTap == null
+                ? Padding(padding: widget.padding, child: widget.child)
+                : InkWell(
+                    onTap: widget.onTap,
+                    onHighlightChanged: (active) {
+                      if (_pressed != active) {
+                        setState(() => _pressed = active);
+                      }
+                    },
+                    borderRadius: borderRadius,
+                    splashColor: AppColors.primary.withValues(alpha: 0.10),
+                    highlightColor: AppColors.primary.withValues(alpha: 0.05),
+                    child: Padding(padding: widget.padding, child: widget.child),
+                  ),
+          ),
+        ),
       ),
-      child: child,
     );
+
+    if (widget.onTap != null && !disableAnimations) {
+      surface = AnimatedScale(
+        scale: _pressed ? 0.96 : 1.0,
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        child: surface,
+      );
+    }
+
+    if (widget.semanticsLabel != null) {
+      return Semantics(
+        button: widget.onTap != null,
+        label: widget.semanticsLabel,
+        child: surface,
+      );
+    }
+
+    return surface;
   }
 }
 
@@ -913,24 +1033,22 @@ class _OfflineMapPlaceholder extends StatelessWidget {
   const _OfflineMapPlaceholder({
     required this.locationLabel,
     required this.stationCount,
-    required this.onOpenExplorer,
   });
 
   final String locationLabel;
   final int stationCount;
-  final VoidCallback onOpenExplorer;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
-        color: Color(0xFF080D0A),
+        color: AppColors.background,
         gradient: RadialGradient(
           center: Alignment(0.25, -0.2),
           radius: 0.95,
           colors: [
-            Color(0xFF122319),
-            Color(0xFF080D0A),
+            AppColors.elevated,
+            AppColors.background,
           ],
         ),
       ),
@@ -941,7 +1059,7 @@ class _OfflineMapPlaceholder extends StatelessWidget {
             size: Size.infinite,
           ),
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.end,
@@ -952,10 +1070,10 @@ class _OfflineMapPlaceholder extends StatelessWidget {
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF101713).withValues(alpha: 0.9),
-                    borderRadius: BorderRadius.circular(999),
+                    color: AppColors.surface.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
                     border: Border.all(
-                      color: const Color(0xFF00E58A).withValues(alpha: 0.4),
+                      color: AppColors.primary.withValues(alpha: 0.4),
                     ),
                   ),
                   child: Row(
@@ -964,7 +1082,7 @@ class _OfflineMapPlaceholder extends StatelessWidget {
                       const Icon(
                         Icons.ev_station_rounded,
                         size: 14,
-                        color: Color(0xFF00E58A),
+                        color: AppColors.primary,
                       ),
                       const SizedBox(width: 6),
                       Text(
@@ -980,11 +1098,11 @@ class _OfflineMapPlaceholder extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 Text(
                   'Tap to open station explorer',
                   style: TextStyle(
-                    color: const Color(0xFF929D96).withValues(alpha: 0.95),
+                    color: AppColors.secondaryText.withValues(alpha: 0.95),
                     fontSize: 12,
                   ),
                 ),
@@ -1001,7 +1119,7 @@ class _RadarGridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final gridPaint = Paint()
-      ..color = const Color(0xFF00E58A).withValues(alpha: 0.07)
+      ..color = AppColors.primary.withValues(alpha: 0.07)
       ..strokeWidth = 1;
     const step = 28.0;
     for (double x = 0; x < size.width; x += step) {
@@ -1013,17 +1131,81 @@ class _RadarGridPainter extends CustomPainter {
     final center = Offset(size.width * 0.52, size.height * 0.42);
     final ringPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..color = const Color(0xFF00E58A).withValues(alpha: 0.14)
+      ..color = AppColors.primary.withValues(alpha: 0.14)
       ..strokeWidth = 1.2;
     canvas.drawCircle(center, 34, ringPaint);
     canvas.drawCircle(center, 68, ringPaint);
     canvas.drawCircle(
       center,
       5,
-      Paint()..color = const Color(0xFF00E58A),
+      Paint()..color = AppColors.primary,
     );
   }
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _DriveModePill extends StatelessWidget {
+  const _DriveModePill({
+    required this.selectedMode,
+    required this.onChanged,
+  });
+
+  final String selectedMode;
+  final ValueChanged<String> onChanged;
+
+  static const _modes = ['R', 'P', 'N', 'D', 'S'];
+
+  @override
+  Widget build(BuildContext context) {
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: isLight
+            ? Colors.black.withValues(alpha: 0.06)
+            : AppColors.background.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(
+          color: isLight
+              ? Colors.black.withValues(alpha: 0.08)
+              : AppColors.border,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final mode in _modes)
+            GestureDetector(
+              onTap: () => onChanged(mode),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                width: 26,
+                height: 26,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selectedMode == mode
+                      ? (isLight ? const Color(0xFF141816) : AppColors.primary)
+                      : Colors.transparent,
+                ),
+                child: Text(
+                  mode,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: selectedMode == mode
+                        ? (isLight ? AppColors.white : AppColors.background)
+                        : (isLight
+                              ? const Color(0xFF526358)
+                              : AppColors.secondaryText),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

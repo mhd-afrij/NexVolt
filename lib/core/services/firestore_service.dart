@@ -10,10 +10,18 @@ import '../../models/station_model.dart';
 import '../../models/trip_plan_model.dart';
 import '../../models/vehicle_model.dart';
 
+typedef AdminClaimsLoader =
+    Future<Map<String, dynamic>?> Function({bool forceRefresh});
+
 class AppRepository {
-  AppRepository({bool useRemoteDb = false}) : _useRemoteDb = useRemoteDb;
+  AppRepository({
+    bool useRemoteDb = false,
+    AdminClaimsLoader? claimsLoader,
+  })  : _useRemoteDb = useRemoteDb,
+        _claimsLoader = claimsLoader;
 
   final bool _useRemoteDb;
+  final AdminClaimsLoader? _claimsLoader;
 
   String? get _activeUid {
     if (!_useRemoteDb || Firebase.apps.isEmpty) return null;
@@ -97,23 +105,33 @@ class AppRepository {
 
   Future<void> seedDefaults() async {
     if (_isDisposed) return;
+    if (_useRemoteDb && Firebase.apps.isNotEmpty) {
+      try {
+        final stationsSnap =
+            await FirebaseFirestore.instance.collection('stations').get();
+        if (stationsSnap.docs.isNotEmpty) {
+          _stations = stationsSnap.docs
+              .map((doc) => StationModel.fromMap(doc.id, doc.data()))
+              .toList(growable: false);
+        }
+      } catch (_) {
+        // Keep cached/local stations on network error.
+      }
+    }
+
     final uid = _activeUid;
     if (uid != null) {
       try {
-        final vehiclesSnap = await FirebaseFirestore.instance
-            .collection('users')
-            .doc(uid)
-            .collection('vehicles')
-            .get();
+        final userRef = FirebaseFirestore.instance.collection('users').doc(uid);
+
+        final vehiclesSnap = await userRef.collection('vehicles').get();
         if (vehiclesSnap.docs.isNotEmpty) {
           _vehicles = vehiclesSnap.docs
               .map((doc) => VehicleModel.fromMap(doc.data()))
               .toList(growable: false);
         }
-        final userDoc = await FirebaseFirestore.instance
-            .collection('users')
-            .doc(uid)
-            .get();
+
+        final userDoc = await userRef.get();
         if (userDoc.exists && userDoc.data() != null) {
           _profile = Map<String, dynamic>.from(userDoc.data()!);
         } else {
@@ -128,6 +146,44 @@ class AppRepository {
               'homeCity': '',
             };
           }
+        }
+
+        final activitySnap = await userRef
+            .collection('chargingSessions')
+            .orderBy('timestamp', descending: true)
+            .limit(50)
+            .get();
+        if (activitySnap.docs.isNotEmpty) {
+          _activity = activitySnap.docs
+              .map((doc) => ChargingSessionModel.fromMap(doc.data()))
+              .toList(growable: false);
+        }
+
+        final bookingsSnap = await userRef
+            .collection('bookings')
+            .orderBy('scheduledAt', descending: true)
+            .limit(50)
+            .get();
+        if (bookingsSnap.docs.isNotEmpty) {
+          _bookings = bookingsSnap.docs
+              .map((doc) => BookingModel.fromMap(doc.id, doc.data()))
+              .toList(growable: false);
+        }
+
+        final tripsSnap = await userRef
+            .collection('trips')
+            .orderBy('createdAt', descending: true)
+            .limit(50)
+            .get();
+        if (tripsSnap.docs.isNotEmpty) {
+          _tripPlans = tripsSnap.docs
+              .map(
+                (doc) => TripPlanModel.fromMap({
+                  ...doc.data(),
+                  'tripId': doc.id,
+                }),
+              )
+              .toList(growable: false);
         }
       } catch (_) {
         // Fall back to cached/local state on network or permission error.
@@ -161,7 +217,63 @@ class AppRepository {
     yield* _stationsController.stream;
   }
 
-  Future<bool> isCurrentUserAdmin() async => true;
+  /// Verifies administrator privileges from Firebase Auth ID-token custom claims.
+  ///
+  /// Returns `false` when unauthenticated, when Firebase is unavailable, or when
+  /// the `admin: true` claim is missing/expired. Pass [forceRefresh] = `true` to
+  /// force an ID-token refresh from Firebase Auth.
+  Future<bool> isCurrentUserAdmin({bool forceRefresh = false}) async {
+    if (_claimsLoader != null) {
+      try {
+        final claims = await _claimsLoader(forceRefresh: forceRefresh);
+        if (claims == null) return false;
+        final expRaw = claims['exp'];
+        if (expRaw is int) {
+          final exp = DateTime.fromMillisecondsSinceEpoch(expRaw * 1000);
+          if (exp.isBefore(DateTime.now())) {
+            if (!forceRefresh) {
+              final refreshed = await _claimsLoader(forceRefresh: true);
+              if (refreshed == null) return false;
+              final refreshedExp = refreshed['exp'];
+              if (refreshedExp is int &&
+                  DateTime.fromMillisecondsSinceEpoch(refreshedExp * 1000)
+                      .isBefore(DateTime.now())) {
+                return false;
+              }
+              return refreshed['admin'] == true;
+            }
+            return false;
+          }
+        }
+        return claims['admin'] == true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    if (Firebase.apps.isEmpty) return false;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return false;
+
+    try {
+      var tokenResult = await user.getIdTokenResult(forceRefresh);
+      final exp = tokenResult.expirationTime;
+      if (exp != null && exp.isBefore(DateTime.now())) {
+        if (forceRefresh) return false;
+        tokenResult = await user.getIdTokenResult(true);
+        if (tokenResult.expirationTime?.isBefore(DateTime.now()) == true) {
+          return false;
+        }
+      }
+      return tokenResult.claims?['admin'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Forces a fresh ID-token fetch and returns whether the current user has
+  /// a valid `admin: true` custom claim.
+  Future<bool> refreshAdminClaims() => isCurrentUserAdmin(forceRefresh: true);
 
   Future<void> updateStationAvailability({
     required String stationId,
@@ -170,6 +282,25 @@ class AppRepository {
     required String status,
   }) async {
     if (_isDisposed) return;
+    final isAdmin = await isCurrentUserAdmin();
+    if (!isAdmin) {
+      throw StateError(
+        'Administrator privileges required to update station availability.',
+      );
+    }
+
+    if (_useRemoteDb && Firebase.apps.isNotEmpty) {
+      await FirebaseFirestore.instance.collection('stations').doc(stationId).set(
+        {
+          'availableSlots': availableSlots,
+          'totalSlots': totalSlots,
+          'status': status,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+    }
+
     _stations = _stations
         .map(
           (station) => station.id == stationId
@@ -235,6 +366,19 @@ class AppRepository {
       'homeLatitude': latitude,
       'homeLongitude': longitude,
     };
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance.collection('users').doc(uid).set({
+          'homeCity': city,
+          'homeLatitude': latitude,
+          'homeLongitude': longitude,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
     _emit(_profileController, _profile);
   }
 
@@ -248,6 +392,24 @@ class AppRepository {
       energyKwh: energyKwh,
       timestamp: DateTime.now(),
     );
+
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('chargingSessions')
+            .add({
+              'stationName': stationName,
+              'energyKwh': energyKwh,
+              'timestamp': Timestamp.fromDate(entry.timestamp),
+              'createdAt': FieldValue.serverTimestamp(),
+            });
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
 
     _activity = [entry, ..._activity];
     _emit(_activityController, _activity);
@@ -314,6 +476,31 @@ class AppRepository {
   }) async {
     if (_isDisposed) return;
     final clamped = batteryPercent.clamp(0, 100);
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        final vehiclesRef = FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('vehicles');
+        final matches = await vehiclesRef.where('plate', isEqualTo: plate).get();
+        if (matches.docs.isNotEmpty) {
+          for (final doc in matches.docs) {
+            await doc.reference.set({
+              'batteryPercent': clamped,
+              'updatedAt': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+          }
+        } else {
+          await vehiclesRef.doc('primary').set({
+            'batteryPercent': clamped,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        }
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
     _vehicles = _vehicles
         .map(
           (v) => v.plate == plate
@@ -332,6 +519,21 @@ class AppRepository {
 
   Future<void> deleteVehicle({required String plate}) async {
     if (_isDisposed) return;
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        final vehiclesRef = FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('vehicles');
+        final matches = await vehiclesRef.where('plate', isEqualTo: plate).get();
+        for (final doc in matches.docs) {
+          await doc.reference.delete();
+        }
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
     _vehicles = _vehicles
         .where((v) => v.plate != plate)
         .toList(growable: false);
@@ -350,13 +552,48 @@ class AppRepository {
     String status = 'reserved',
   }) async {
     if (_isDisposed) return;
+    final hasDuplicate = _bookings.any(
+      (b) =>
+          b.stationName == stationName &&
+          b.status == 'reserved' &&
+          b.scheduledAt.difference(scheduledAt).abs() <
+              const Duration(minutes: 5),
+    );
+    if (hasDuplicate) {
+      throw StateError(
+        'A reservation already exists for $stationName at this time.',
+      );
+    }
+
+    final bookingId = DateTime.now().microsecondsSinceEpoch.toString();
     final next = BookingModel(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      id: bookingId,
       stationName: stationName,
       scheduledAt: scheduledAt,
       status: status,
       amountLkr: amountLkr,
     );
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('bookings')
+            .doc(bookingId)
+            .set({
+              'id': bookingId,
+              'stationName': stationName,
+              'scheduledAt': Timestamp.fromDate(scheduledAt),
+              'status': status,
+              'amountLkr': amountLkr,
+              'createdAt': FieldValue.serverTimestamp(),
+              'updatedAt': FieldValue.serverTimestamp(),
+            });
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
     _bookings = [next, ..._bookings];
     _emit(_bookingsController, _bookings);
   }
@@ -368,7 +605,24 @@ class AppRepository {
 
   Future<void> saveTripPlan(TripPlanModel trip) async {
     if (_isDisposed) return;
-    _tripPlans = [trip, ..._tripPlans];
+    final uid = _activeUid;
+    if (uid != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('trips')
+            .doc(trip.tripId)
+            .set({
+              ...trip.toMap(),
+              'createdAt': FieldValue.serverTimestamp(),
+              'updatedAt': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+      } catch (_) {
+        // Keep local cache updated offline.
+      }
+    }
+    _tripPlans = [trip, ..._tripPlans.where((t) => t.tripId != trip.tripId)];
     _emit(_tripPlansController, _tripPlans);
   }
 }

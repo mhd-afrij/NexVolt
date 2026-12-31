@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import 'session_timeout_service.dart';
 
@@ -26,6 +27,7 @@ class LocalAuthService {
 
   static LocalUser? _currentUser;
   static bool _hasVehicle = false;
+  static bool _googleInitialized = false;
   static SessionTimeoutService? _sessionTimeout;
   static StreamSubscription<User?>? _authSub;
 
@@ -217,12 +219,27 @@ class LocalAuthService {
 
   static Future<void> signInWithGoogle() async {
     if (_firebaseReady) {
-      final provider = GoogleAuthProvider()
-        ..addScope('email')
-        ..setCustomParameters({'prompt': 'select_account'});
-      final credential = kIsWeb
-          ? await FirebaseAuth.instance.signInWithPopup(provider)
-          : await FirebaseAuth.instance.signInWithProvider(provider);
+      UserCredential credential;
+      if (kIsWeb) {
+        final provider = GoogleAuthProvider()
+          ..addScope('email')
+          ..setCustomParameters({'prompt': 'select_account'});
+        credential = await FirebaseAuth.instance.signInWithPopup(provider);
+      } else {
+        if (!_googleInitialized) {
+          await GoogleSignIn.instance.initialize();
+          _googleInitialized = true;
+        }
+        final account = await GoogleSignIn.instance.authenticate();
+        final idToken = account.authentication.idToken;
+        if (idToken == null || idToken.isEmpty) {
+          throw StateError('Google sign-in did not return an ID token.');
+        }
+        final oauthCredential = GoogleAuthProvider.credential(idToken: idToken);
+        credential = await FirebaseAuth.instance.signInWithCredential(
+          oauthCredential,
+        );
+      }
       final user = credential.user;
       if (user == null) {
         throw StateError('Google sign-in did not return a user.');
@@ -268,6 +285,13 @@ class LocalAuthService {
 
   static Future<void> signOut() async {
     if (_firebaseReady) {
+      if (!kIsWeb && _googleInitialized) {
+        try {
+          await GoogleSignIn.instance.signOut();
+        } catch (_) {
+          // Ignore Google sign-out errors.
+        }
+      }
       try {
         await FirebaseAuth.instance.signOut();
       } catch (_) {

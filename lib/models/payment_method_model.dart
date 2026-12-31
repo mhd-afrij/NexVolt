@@ -37,10 +37,20 @@ class PaymentMethod {
       type: map['type'] ?? 'Card',
       lastDigits: map['lastDigits'] ?? '',
       isSelected: map['isSelected'] ?? false,
-      icon: IconData(map['icon'] as int? ?? Icons.credit_card.codePoint, fontFamily: 'MaterialIcons'),
+      icon: _iconFromCodePoint(map['icon'] as int?),
       color: Color(map['color'] as int? ?? Colors.blue.value),
       cvv: map['cvv'] ?? '',
     );
+  }
+
+  static IconData _iconFromCodePoint(int? codePoint) {
+    if (codePoint == Icons.account_balance_wallet.codePoint) {
+      return Icons.account_balance_wallet;
+    }
+    if (codePoint == Icons.payments.codePoint) {
+      return Icons.payments;
+    }
+    return Icons.credit_card;
   }
 
   factory PaymentMethod.fromFirestore(DocumentSnapshot doc) {

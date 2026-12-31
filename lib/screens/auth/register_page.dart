@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/services/firestore_service.dart';
@@ -104,9 +105,16 @@ class _RegisterPageState extends State<RegisterPage> {
       case 'network-request-failed':
         return 'Network error. Check your internet connection.';
       case 'popup-closed-by-user':
+      case 'cancelled-popup-request':
+      case 'web-context-cancelled':
+      case 'canceled':
         return 'Google sign-in was cancelled.';
+      case 'operation-not-allowed':
+        return 'Google sign-in is not enabled for this Firebase project.';
+      case 'account-exists-with-different-credential':
+        return 'An account already exists with a different sign-in method.';
       default:
-        return error.message ?? 'Registration failed. Try again.';
+        return error.message ?? 'Registration failed (${error.code}).';
     }
   }
 
@@ -118,9 +126,16 @@ class _RegisterPageState extends State<RegisterPage> {
       context.go('/auth-check');
     } catch (e) {
       if (!mounted) return;
-      final message = e is FirebaseAuthException
-          ? _registerErrorMessage(e)
-          : 'Google sign-in failed. Try again.';
+      String message = 'Google sign-in failed. Try again.';
+      if (e is FirebaseAuthException) {
+        message = _registerErrorMessage(e);
+      } else if (e is GoogleSignInException) {
+        message = e.code == GoogleSignInExceptionCode.canceled
+            ? 'Google sign-in was cancelled.'
+            : (e.description?.trim().isNotEmpty == true
+                ? e.description!
+                : 'Google sign-in failed (${e.code.name}).');
+      }
       ShadToast.show(
         context,
         title: message,

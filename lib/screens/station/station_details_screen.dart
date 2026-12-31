@@ -4,8 +4,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/data_availability.dart';
 import '../../core/services/firestore_service.dart';
 import '../../models/station_model.dart';
+import '../../widgets/data_availability_badge.dart';
 import '../../widgets/shad_feedback.dart';
 
 class StationDetailsScreen extends StatefulWidget {
@@ -168,12 +170,26 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
         return;
       }
 
-      await widget.repository.updateStationAvailability(
-        stationId: station.id,
-        availableSlots: availableSlots,
-        totalSlots: totalSlots,
-        status: statusController.text.trim(),
-      );
+      try {
+        await widget.repository.updateStationAvailability(
+          stationId: station.id,
+          availableSlots: availableSlots,
+          totalSlots: totalSlots,
+          status: statusController.text.trim(),
+        );
+      } catch (e) {
+        final stillAdmin = await widget.repository.refreshAdminClaims();
+        if (!mounted) return;
+        setState(() => _isAdmin = stillAdmin);
+        ShadToast.show(
+          context,
+          title: stillAdmin
+              ? 'Unable to update station availability.'
+              : 'Admin authorization required.',
+          variant: ShadVariant.destructive,
+        );
+        return;
+      }
 
       if (!mounted) return;
       setState(() {
@@ -495,6 +511,19 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
+                            const SizedBox(height: 6),
+                            DataAvailabilityBadge(
+                              state: station == null
+                                  ? DataAvailabilityState.unavailable
+                                  : (station.hasAvailability
+                                        ? DataAvailabilityState.live
+                                        : DataAvailabilityState.unavailable),
+                              detail: station == null
+                                  ? 'Station record unavailable — showing placeholder preview'
+                                  : (station.hasAvailability
+                                        ? 'Slot count from Firestore station record'
+                                        : 'Live slot telemetry unavailable for this station'),
+                            ),
                             const SizedBox(height: 4),
                             Text(
                               stationAddress,
@@ -559,6 +588,25 @@ class _StationDetailsScreenState extends State<StationDetailsScreen> {
                         ),
                       ),
                       const SizedBox(height: 14),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: const [
+                          Text(
+                            'Charger ports',
+                            style: TextStyle(
+                              color: textWhite,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
+                          DataAvailabilityBadge(
+                            state: DataAvailabilityState.demo,
+                            detail:
+                                'Sample port tariffs — live OCPP port telemetry unavailable',
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
                       ListView.builder(
                         itemCount: ports.length,
                         shrinkWrap: true,
