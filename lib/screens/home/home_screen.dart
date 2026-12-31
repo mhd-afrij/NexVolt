@@ -12,6 +12,7 @@ import '../../core/services/firestore_service.dart';
 import '../../core/services/local_auth_service.dart';
 import '../../core/services/location_service.dart';
 import '../../core/services/map_availability.dart';
+import '../../models/charging_session_model.dart';
 import '../../models/station_model.dart';
 import '../../models/vehicle_model.dart';
 import '../../models/weather_snapshot.dart';
@@ -95,6 +96,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         repository: widget.repository,
         startupWarning: widget.startupWarning,
         enableMaps: widget.enableMaps,
+        onGoToStations: () => _onTabSelected(1),
+        onGoToPlanner: () => _onTabSelected(2),
         onGoToGarage: () => _onTabSelected(3),
         onGoToAccount: () => _onTabSelected(4),
       ),
@@ -211,6 +214,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 class _DashboardScreen extends StatefulWidget {
   const _DashboardScreen({
     required this.repository,
+    required this.onGoToStations,
+    required this.onGoToPlanner,
     required this.onGoToGarage,
     required this.onGoToAccount,
     this.startupWarning,
@@ -218,6 +223,8 @@ class _DashboardScreen extends StatefulWidget {
   });
 
   final AppRepository repository;
+  final VoidCallback onGoToStations;
+  final VoidCallback onGoToPlanner;
   final VoidCallback onGoToGarage;
   final VoidCallback onGoToAccount;
   final String? startupWarning;
@@ -235,7 +242,45 @@ class _DashboardScreenState extends State<_DashboardScreen> {
     AppConfig.fallbackLongitude,
   );
   bool _loadingWeather = true;
-  String _selectedMode = 'D';
+  GoogleMapController? _mapController;
+
+  @override
+  void dispose() {
+    _mapController?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _zoomMap(double delta) async {
+    final controller = _mapController;
+    if (controller == null) return;
+    try {
+      await controller.animateCamera(
+        delta > 0 ? CameraUpdate.zoomIn() : CameraUpdate.zoomOut(),
+      );
+    } catch (_) {}
+  }
+
+  IconData _weatherIcon(String? summary) {
+    final s = (summary ?? '').toLowerCase();
+    if (s.contains('rain') || s.contains('drizzle') || s.contains('shower')) {
+      return Icons.water_drop_outlined;
+    }
+    if (s.contains('thunder') || s.contains('storm')) {
+      return Icons.thunderstorm_outlined;
+    }
+    if (s.contains('cloud') || s.contains('overcast') || s.contains('fog')) {
+      return Icons.cloud_outlined;
+    }
+    return Icons.wb_sunny_outlined;
+  }
+
+  String _relativeTime(DateTime dt) {
+    final diff = DateTime.now().difference(dt);
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    return '${diff.inDays}d ago';
+  }
 
   String _resolveWelcomeName(Map<String, dynamic> profile) {
     final first = (profile['firstName'] as String?)?.trim();
@@ -483,6 +528,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                       plate: 'Not set',
                       batteryPercent: 0,
                     );
+              final estimatedRangeKm = (vehicle.batteryPercent * 4.0).round();
               return _InteractiveCockpitCard(
                 semanticsLabel: hasVehicle
                     ? 'Vehicle status: ${vehicle.model}. Tap to open Garage'
@@ -512,47 +558,105 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                 ),
                               ),
                               if (hasVehicle) ...[
-                                const SizedBox(width: AppSpacing.sm),
+                                const SizedBox(width: AppSpacing.xs + 2),
                                 const ShadVerifiedBadge(label: 'Verified'),
                               ],
                             ],
                           ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            vehicle.plate,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.secondaryText,
+                          const SizedBox(height: AppSpacing.xs + 2),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(AppRadius.pill),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: hasVehicle
+                                        ? AppColors.primary
+                                        : AppColors.warning,
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  hasVehicle ? 'Connected' : 'Add vehicle',
+                                  style: TextStyle(
+                                    color: hasVehicle
+                                        ? AppColors.primary
+                                        : AppColors.warning,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          if (vehicle.batteryVoltage.isNotEmpty ||
-                              vehicle.connectorType.isNotEmpty) ...[
-                            const SizedBox(height: AppSpacing.xs),
-                            Text(
-                              [
-                                if (vehicle.batteryVoltage.isNotEmpty)
-                                  vehicle.batteryVoltage,
-                                if (vehicle.connectorType.isNotEmpty)
-                                  vehicle.connectorType,
-                              ].join(' • '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: AppColors.secondaryText,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: AppSpacing.sm),
+                          const SizedBox(height: AppSpacing.md),
                           if (vehicle.batteryPercent > 0) ...[
-                            Text(
-                              'Battery: ${vehicle.batteryPercent}%',
-                              style: const TextStyle(
-                                color: AppColors.white,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.battery_charging_full_rounded,
+                                  size: 18,
+                                  color: _batteryColor(vehicle.batteryPercent),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '${vehicle.batteryPercent}%',
+                                  style: Theme.of(context).textTheme.titleLarge
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w800,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                ),
+                                const SizedBox(width: AppSpacing.md),
+                                const Icon(
+                                  Icons.route_outlined,
+                                  size: 16,
+                                  color: AppColors.secondaryText,
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '~$estimatedRangeKm km',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelLarge
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                      ),
+                                      const Text(
+                                        'Est. Range',
+                                        style: TextStyle(
+                                          color: AppColors.mutedText,
+                                          fontSize: 10,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: AppSpacing.sm),
                             ClipRRect(
@@ -564,14 +668,31 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                   0.0,
                                   1.0,
                                 ),
-                                minHeight: 8,
+                                minHeight: 7,
                                 backgroundColor: AppColors.elevated,
                                 valueColor: AlwaysStoppedAnimation<Color>(
                                   _batteryColor(vehicle.batteryPercent),
                                 ),
                               ),
                             ),
-                          ] else
+                          ] else ...[
+                            if (vehicle.batteryVoltage.isNotEmpty ||
+                                vehicle.connectorType.isNotEmpty)
+                              Text(
+                                [
+                                  if (vehicle.batteryVoltage.isNotEmpty)
+                                    vehicle.batteryVoltage,
+                                  if (vehicle.connectorType.isNotEmpty)
+                                    vehicle.connectorType,
+                                ].join(' • '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppColors.secondaryText,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            const SizedBox(height: 4),
                             Text(
                               hasVehicle
                                   ? 'Ready to charge'
@@ -582,19 +703,14 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                          const SizedBox(height: AppSpacing.sm),
-                          _DriveModePill(
-                            selectedMode: _selectedMode,
-                            onChanged: (mode) =>
-                                setState(() => _selectedMode = mode),
-                          ),
+                          ],
                         ],
                       ),
                     ),
                     const SizedBox(width: AppSpacing.md),
                     Container(
-                      width: 108,
-                      height: 76,
+                      width: 112,
+                      height: 82,
                       clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(
                         color: AppColors.background,
@@ -610,13 +726,13 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                               fit: BoxFit.cover,
                               errorBuilder: (_, _, _) => const Icon(
                                 Icons.electric_car,
-                                size: 32,
+                                size: 34,
                                 color: AppColors.primary,
                               ),
                             )
                           : const Icon(
                               Icons.electric_car,
-                              size: 32,
+                              size: 34,
                               color: AppColors.primary,
                             ),
                     ),
@@ -662,43 +778,69 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                             ),
                           ),
                         ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: AppColors.mutedText,
+                        ),
                       ],
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    if (_loadingWeather)
-                      const SizedBox(
-                        height: 24,
-                        width: 24,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppColors.primary,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (_loadingWeather)
+                                const SizedBox(
+                                  height: 24,
+                                  width: 24,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.primary,
+                                  ),
+                                )
+                              else
+                                Text(
+                                  _weather == null
+                                      ? 'Unavailable'
+                                      : '${((_weather!.temperature - 32) * 5 / 9).toStringAsFixed(1)} °C',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .headlineSmall
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        color: _weather == null
+                                            ? Theme.of(
+                                                context,
+                                              ).colorScheme.onSurface
+                                            : AppColors.primary,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                ),
+                              const SizedBox(height: 4),
+                              Text(
+                                _weather?.summary ?? 'Tap for forecast',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppColors.secondaryText,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      )
-                    else
-                      Text(
-                        _weather == null
-                            ? 'Weather unavailable'
-                            : '${((_weather!.temperature - 32) * 5 / 9).toStringAsFixed(1)} °C',
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: _weather == null
-                                  ? AppColors.white
-                                  : AppColors.primary,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                      ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _weather?.summary ?? 'Tap to view forecast',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.secondaryText,
-                        fontSize: 13,
-                      ),
+                        Icon(
+                          _weatherIcon(_weather?.summary),
+                          size: 28,
+                          color: AppColors.accent.withValues(alpha: 0.85),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -738,6 +880,11 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                 ),
                               ),
                             ),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 18,
+                              color: AppColors.mutedText,
+                            ),
                           ],
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -750,16 +897,17 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
-                          station?.address ?? 'Tap to choose a station',
+                          station?.address ??
+                              'Tap to save your preferred station',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: AppColors.secondaryText,
-                            fontSize: 13,
+                            fontSize: 12,
                           ),
                         ),
-                        if (station != null) ...[
-                          const SizedBox(height: AppSpacing.sm),
+                        const SizedBox(height: AppSpacing.sm),
+                        if (station != null)
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
@@ -783,8 +931,35 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                 fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
+                          )
+                        else
+                          SizedBox(
+                            width: double.infinity,
+                            height: 34,
+                            child: FilledButton.icon(
+                              onPressed: widget.onGoToStations,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: AppColors.background,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.pill,
+                                  ),
+                                ),
+                              ),
+                              icon: const Icon(Icons.search_rounded, size: 15),
+                              label: const Text(
+                                'Find a station',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
                           ),
-                        ],
                       ],
                     ),
                   );
@@ -821,6 +996,12 @@ class _DashboardScreenState extends State<_DashboardScreen> {
               children: [
                 Row(
                   children: [
+                    const Icon(
+                      Icons.location_on_outlined,
+                      size: 18,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         'Map Explorer',
@@ -829,10 +1010,25 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                             ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                     ),
-                    TextButton.icon(
+                    OutlinedButton.icon(
                       onPressed: openMapExplorer,
-                      icon: const Icon(Icons.fullscreen, size: 18),
-                      label: const Text('Maximize'),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        side: const BorderSide(color: AppColors.border),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                        ),
+                      ),
+                      icon: const Icon(Icons.fullscreen, size: 16),
+                      label: const Text(
+                        'Maximize',
+                        style: TextStyle(fontSize: 12),
+                      ),
                     ),
                   ],
                 ),
@@ -843,7 +1039,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                   child: GestureDetector(
                     onTap: openMapExplorer,
                     child: SizedBox(
-                      height: 220,
+                      height: 210,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(AppRadius.md),
                         child: Stack(
@@ -885,6 +1081,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                         target: _currentLatLng,
                                         zoom: 13,
                                       ),
+                                      onMapCreated: (c) => _mapController = c,
                                       myLocationButtonEnabled: false,
                                       zoomControlsEnabled: false,
                                       markers: markers,
@@ -898,16 +1095,69 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                               ),
                             ),
                             Positioned(
+                              left: AppSpacing.md,
+                              bottom: AppSpacing.md,
+                              child: FilledButton.icon(
+                                onPressed: widget.onGoToStations,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: AppColors.primary,
+                                  foregroundColor: AppColors.background,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.pill,
+                                    ),
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.near_me_rounded,
+                                  size: 14,
+                                ),
+                                label: const Text(
+                                  'Explore stations ›',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Positioned(
                               right: AppSpacing.md,
                               bottom: AppSpacing.md,
-                              child: FloatingActionButton.small(
-                                heroTag: 'map-refresh',
-                                tooltip: 'Refresh current location',
-                                backgroundColor: AppColors.primary,
-                                foregroundColor: AppColors.background,
-                                onPressed: () =>
-                                    _loadLocationAndWeather(forceRefresh: true),
-                                child: const Icon(Icons.my_location),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (widget.enableMaps &&
+                                      MapAvailability.isSupported) ...[
+                                    _MapMiniButton(
+                                      icon: Icons.add,
+                                      tooltip: 'Zoom in',
+                                      onPressed: () => _zoomMap(1),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    _MapMiniButton(
+                                      icon: Icons.remove,
+                                      tooltip: 'Zoom out',
+                                      onPressed: () => _zoomMap(-1),
+                                    ),
+                                    const SizedBox(height: 6),
+                                  ],
+                                  FloatingActionButton.small(
+                                    heroTag: 'map-refresh',
+                                    tooltip: 'Refresh current location',
+                                    backgroundColor: AppColors.primary,
+                                    foregroundColor: AppColors.background,
+                                    onPressed: () => _loadLocationAndWeather(
+                                      forceRefresh: true,
+                                    ),
+                                    child: const Icon(Icons.my_location),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
@@ -918,6 +1168,126 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _QuickActionsRow(
+            onPlanTrip: widget.onGoToPlanner,
+            onFindCharger: widget.onGoToStations,
+            onChargingHistory: () => context.push('/booking-history'),
+            onVehicleDetails: widget.onGoToGarage,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          StreamBuilder<List<ChargingSessionModel>>(
+            stream: widget.repository.watchChargingActivity(),
+            builder: (context, snapshot) {
+              final sessions = snapshot.data ?? const <ChargingSessionModel>[];
+              final latest = sessions.isNotEmpty ? sessions.first : null;
+              final estCostLkr =
+                  latest != null ? (latest.energyKwh * 65).round() : 0;
+
+              return _InteractiveCockpitCard(
+                semanticsLabel: latest != null
+                    ? 'Recent charging at ${latest.stationName}, ${latest.energyKwh.toStringAsFixed(1)} kWh. Tap for history'
+                    : 'No recent charging sessions. Tap to find a station',
+                onTap: latest != null
+                    ? () => context.push('/booking-history')
+                    : widget.onGoToStations,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.primary.withValues(alpha: 0.14),
+                        border: Border.all(
+                          color: AppColors.primary.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.bolt_rounded,
+                        color: AppColors.primary,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Recent Charging',
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 4),
+                          if (latest != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.pill,
+                                ),
+                              ),
+                              child: Text(
+                                'Completed · ${_relativeTime(latest.timestamp)}',
+                                style: const TextStyle(
+                                  color: AppColors.primary,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            )
+                          else
+                            const Text(
+                              'No recent sessions',
+                              style: TextStyle(
+                                color: AppColors.secondaryText,
+                                fontSize: 12,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (latest != null) ...[
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            '${latest.energyKwh.toStringAsFixed(1)} kWh',
+                            style: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                          ),
+                          Text(
+                            'LKR $estCostLkr',
+                            style: const TextStyle(
+                              color: AppColors.secondaryText,
+                              fontSize: 11,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: AppColors.mutedText,
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -1146,65 +1516,179 @@ class _RadarGridPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-class _DriveModePill extends StatelessWidget {
-  const _DriveModePill({
-    required this.selectedMode,
-    required this.onChanged,
+class _QuickActionsRow extends StatelessWidget {
+  const _QuickActionsRow({
+    required this.onPlanTrip,
+    required this.onFindCharger,
+    required this.onChargingHistory,
+    required this.onVehicleDetails,
   });
 
-  final String selectedMode;
-  final ValueChanged<String> onChanged;
-
-  static const _modes = ['R', 'P', 'N', 'D', 'S'];
+  final VoidCallback onPlanTrip;
+  final VoidCallback onFindCharger;
+  final VoidCallback onChargingHistory;
+  final VoidCallback onVehicleDetails;
 
   @override
   Widget build(BuildContext context) {
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: isLight
-            ? Colors.black.withValues(alpha: 0.06)
-            : AppColors.background.withValues(alpha: 0.65),
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        border: Border.all(
-          color: isLight
-              ? Colors.black.withValues(alpha: 0.08)
-              : AppColors.border,
-        ),
+    final items = [
+      (
+        icon: Icons.alt_route_rounded,
+        label: 'Plan a trip',
+        onTap: onPlanTrip,
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final mode in _modes)
-            GestureDetector(
-              onTap: () => onChanged(mode),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                width: 26,
-                height: 26,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: selectedMode == mode
-                      ? (isLight ? const Color(0xFF141816) : AppColors.primary)
-                      : Colors.transparent,
-                ),
-                child: Text(
-                  mode,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: selectedMode == mode
-                        ? (isLight ? AppColors.white : AppColors.background)
-                        : (isLight
-                              ? const Color(0xFF526358)
-                              : AppColors.secondaryText),
+      (
+        icon: Icons.ev_station_rounded,
+        label: 'Find charger',
+        onTap: onFindCharger,
+      ),
+      (
+        icon: Icons.history_rounded,
+        label: 'Charging history',
+        onTap: onChargingHistory,
+      ),
+      (
+        icon: Icons.directions_car_outlined,
+        label: 'Vehicle details',
+        onTap: onVehicleDetails,
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 360) {
+          return Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: _QuickActionTile(
+                      icon: items[0].icon,
+                      label: items[0].label,
+                      onTap: items[0].onTap,
+                    ),
                   ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: _QuickActionTile(
+                      icon: items[1].icon,
+                      label: items[1].label,
+                      onTap: items[1].onTap,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: [
+                  Expanded(
+                    child: _QuickActionTile(
+                      icon: items[2].icon,
+                      label: items[2].label,
+                      onTap: items[2].onTap,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: _QuickActionTile(
+                      icon: items[3].icon,
+                      label: items[3].label,
+                      onTap: items[3].onTap,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        }
+
+        return Row(
+          children: [
+            for (var i = 0; i < items.length; i++) ...[
+              Expanded(
+                child: _QuickActionTile(
+                  icon: items[i].icon,
+                  label: items[i].label,
+                  onTap: items[i].onTap,
                 ),
               ),
+              if (i < items.length - 1) const SizedBox(width: AppSpacing.sm),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _QuickActionTile extends StatelessWidget {
+  const _QuickActionTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return _InteractiveCockpitCard(
+      semanticsLabel: label,
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.md,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 22, color: AppColors.primary),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+              height: 1.2,
             ),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _MapMiniButton extends StatelessWidget {
+  const _MapMiniButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: AppColors.surface.withValues(alpha: 0.9),
+        shape: const CircleBorder(side: BorderSide(color: AppColors.border)),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onPressed,
+          child: SizedBox(
+            width: 34,
+            height: 34,
+            child: Icon(icon, size: 18, color: AppColors.white),
+          ),
+        ),
       ),
     );
   }
