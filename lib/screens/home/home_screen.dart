@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -187,6 +189,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
 
     return Scaffold(
+      extendBody: true,
       backgroundColor: theme.scaffoldBackgroundColor,
       body: bodyContent,
       bottomNavigationBar: GlassBottomNavigation(
@@ -232,6 +235,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
     AppConfig.fallbackLongitude,
   );
   bool _loadingWeather = true;
+  String _selectedMode = 'D';
 
   String _resolveWelcomeName(Map<String, dynamic> profile) {
     final first = (profile['firstName'] as String?)?.trim();
@@ -366,7 +370,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
           AppSpacing.lg,
           AppSpacing.md,
           AppSpacing.lg,
-          AppSpacing.xl,
+          108,
         ),
         children: [
           if (widget.startupWarning != null)
@@ -422,7 +426,7 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.headlineSmall
                                 ?.copyWith(
-                                  color: AppColors.white,
+                                  color: Theme.of(context).colorScheme.onSurface,
                                   fontWeight: FontWeight.w700,
                                 ),
                           ),
@@ -578,6 +582,12 @@ class _DashboardScreenState extends State<_DashboardScreen> {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
+                          const SizedBox(height: AppSpacing.sm),
+                          _DriveModePill(
+                            selectedMode: _selectedMode,
+                            onChanged: (mode) =>
+                                setState(() => _selectedMode = mode),
+                          ),
                         ],
                       ),
                     ),
@@ -949,43 +959,52 @@ class _InteractiveCockpitCardState extends State<_InteractiveCockpitCard> {
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final borderRadius = BorderRadius.circular(widget.radius);
 
-    Widget surface = Container(
-      decoration: BoxDecoration(
-        color: isLight ? theme.cardColor : AppColors.surface,
-        borderRadius: borderRadius,
-        border: Border.all(
-          color: isLight
-              ? theme.dividerColor
-              : (widget.borderColor ?? AppColors.border),
+    Widget surface = ClipRRect(
+      borderRadius: borderRadius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Container(
+          decoration: BoxDecoration(
+            color: isLight
+                ? Colors.white.withValues(alpha: 0.72)
+                : AppColors.surface.withValues(alpha: 0.78),
+            borderRadius: borderRadius,
+            border: Border.all(
+              color: isLight
+                  ? Colors.white.withValues(alpha: 0.75)
+                  : (widget.borderColor ?? AppColors.border),
+            ),
+            boxShadow: isLight
+                ? AppShadows.cardLight
+                : (widget.boxShadow ??
+                      [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.35),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8),
+                        ),
+                      ]),
+          ),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: borderRadius,
+            clipBehavior: Clip.antiAlias,
+            child: widget.onTap == null
+                ? Padding(padding: widget.padding, child: widget.child)
+                : InkWell(
+                    onTap: widget.onTap,
+                    onHighlightChanged: (active) {
+                      if (_pressed != active) {
+                        setState(() => _pressed = active);
+                      }
+                    },
+                    borderRadius: borderRadius,
+                    splashColor: AppColors.primary.withValues(alpha: 0.10),
+                    highlightColor: AppColors.primary.withValues(alpha: 0.05),
+                    child: Padding(padding: widget.padding, child: widget.child),
+                  ),
+          ),
         ),
-        boxShadow: isLight
-            ? AppShadows.cardLight
-            : (widget.boxShadow ?? [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.35),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8),
-                ),
-              ]),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: borderRadius,
-        clipBehavior: Clip.antiAlias,
-        child: widget.onTap == null
-            ? Padding(padding: widget.padding, child: widget.child)
-            : InkWell(
-                onTap: widget.onTap,
-                onHighlightChanged: (active) {
-                  if (_pressed != active) {
-                    setState(() => _pressed = active);
-                  }
-                },
-                borderRadius: borderRadius,
-                splashColor: AppColors.primary.withValues(alpha: 0.10),
-                highlightColor: AppColors.primary.withValues(alpha: 0.05),
-                child: Padding(padding: widget.padding, child: widget.child),
-              ),
       ),
     );
 
@@ -1125,4 +1144,68 @@ class _RadarGridPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _DriveModePill extends StatelessWidget {
+  const _DriveModePill({
+    required this.selectedMode,
+    required this.onChanged,
+  });
+
+  final String selectedMode;
+  final ValueChanged<String> onChanged;
+
+  static const _modes = ['R', 'P', 'N', 'D', 'S'];
+
+  @override
+  Widget build(BuildContext context) {
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: isLight
+            ? Colors.black.withValues(alpha: 0.06)
+            : AppColors.background.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(
+          color: isLight
+              ? Colors.black.withValues(alpha: 0.08)
+              : AppColors.border,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final mode in _modes)
+            GestureDetector(
+              onTap: () => onChanged(mode),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                width: 26,
+                height: 26,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selectedMode == mode
+                      ? (isLight ? const Color(0xFF141816) : AppColors.primary)
+                      : Colors.transparent,
+                ),
+                child: Text(
+                  mode,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: selectedMode == mode
+                        ? (isLight ? AppColors.white : AppColors.background)
+                        : (isLight
+                              ? const Color(0xFF526358)
+                              : AppColors.secondaryText),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
